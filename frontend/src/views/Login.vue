@@ -133,14 +133,16 @@ const remember = ref(true)
 const stats = ref({ users: '—', dishes: '—', reviews: '—', goodRate: '—' })
 
 const roles = [
-  { key: 'student', label: '我是学生' },
-  { key: 'merchant', label: '我是商家' },
+  { key: 'student', label: '学生' },
+  { key: 'merchant', label: '商家' },
+  { key: 'manager', label: '食堂负责人' },
   { key: 'admin', label: '管理员' }
 ]
 
 const demoAccounts = [
   { account: '20210101', password: '123456', role: 'student', nickname: '张三', avatar: '#F05423' },
   { account: 'merchant01', password: '123456', role: 'merchant', nickname: '川味小炒', avatar: '#4F7A5B' },
+  { account: 'canteen01', password: '123456', role: 'manager', nickname: '第一食堂负责人', avatar: '#6B7FA3' },
   { account: 'admin', password: 'admin123', role: 'admin', nickname: '系统管理员', avatar: '#1F1A14' }
 ]
 
@@ -159,7 +161,10 @@ onMounted(async () => {
 })
 
 function roleName(role) {
-  return role === 'student' ? '学生账号' : role === 'merchant' ? '商家账号' : '管理员账号'
+  if (role === 'student') return '学生账号'
+  if (role === 'merchant') return '商家账号'
+  if (role === 'manager') return '食堂负责人账号'
+  return '管理员账号'
 }
 
 function fill(d) {
@@ -318,8 +323,8 @@ async function submit() {
 
 .roles {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   padding: 5px;
   border-radius: 14px;
   background: #f2ebe0;
@@ -332,7 +337,7 @@ async function submit() {
   border-radius: 10px;
   background: transparent;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 12.5px;
   font-family: inherit;
   cursor: pointer;
   transition: all 0.2s ease;

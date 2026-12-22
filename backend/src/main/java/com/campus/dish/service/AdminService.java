@@ -47,6 +47,9 @@ public class AdminService {
     private final ReportMapper reportMapper;
     private final DishService dishService;
     private final ReviewService reviewService;
+    private final NotificationService notificationService;
+    private final WorkOrderService workOrderService;
+    private final CacheService cacheService;
     private final org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
     // ---------------------------- 用户 ----------------------------
@@ -120,6 +123,8 @@ public class AdminService {
         update.setId(id);
         update.setStatus(status);
         dishMapper.updateById(update);
+        cacheService.evict("stats:public");
+        cacheService.evictPrefix("recommend:similar:");
     }
 
     // ---------------------------- 评价审核 ----------------------------
@@ -131,6 +136,22 @@ public class AdminService {
     @Transactional(rollbackFor = Exception.class)
     public void auditReview(Long id, ReviewAuditRequest req) {
         reviewService.audit(id, req);
+        Review review = reviewMapper.selectById(id);
+        if (review == null) {
+            return;
+        }
+        Dish dish = dishMapper.selectById(review.getDishId());
+        String dishName = dish != null ? dish.getName() : "菜品";
+        boolean approved = req.status() != null && req.status() == ReviewService.STATUS_APPROVED;
+        String remark = StringUtils.hasText(req.auditRemark()) ? "，审核备注：" + req.auditRemark() : "";
+        notificationService.push(review.getUserId(), NotificationService.TYPE_REVIEW_AUDIT,
+                approved ? "你的评价已通过审核" : "你的评价未通过审核",
+                "你对「" + dishName + "」的评价" + (approved ? "已通过审核并计入菜品评分" : "未通过审核") + remark,
+                "REVIEW", review.getId(), "/me");
+        if (approved) {
+            // 评价通过后按规则引擎评估是否自动生成食安/整改工单（同一评价只会生成一次）
+            workOrderService.onReviewAudited(review);
+        }
     }
 
     // ---------------------------- 举报处理 ----------------------------
@@ -200,6 +221,12 @@ public class AdminService {
             String remark = "举报成立：" + (StringUtils.hasText(req.handleRemark()) ? req.handleRemark() : report.getReason());
             reviewService.hide(report.getTargetId(), remark);
         }
+        boolean accepted = req.status() != null && req.status() == 1;
+        String handleRemark = StringUtils.hasText(req.handleRemark()) ? "，处理说明：" + req.handleRemark() : "";
+        notificationService.push(report.getUserId(), NotificationService.TYPE_REPORT,
+                accepted ? "你的举报已处理" : "你的举报已驳回",
+                "你提交的举报（" + report.getReason() + "）" + (accepted ? "经核实成立，已处理" : "经核实不成立，已驳回") + handleRemark,
+                "REPORT", report.getId(), "/notifications");
     }
 
     private String summarize(Report r, Map<Long, String> reviewSummary) {

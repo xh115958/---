@@ -13,6 +13,7 @@
           <el-option label="全部角色" value="" />
           <el-option label="学生" value="学生" />
           <el-option label="商家" value="商家" />
+          <el-option label="食堂负责人" value="食堂负责人" />
           <el-option label="管理员" value="管理员" />
         </el-select>
       </div>
@@ -110,6 +111,7 @@ function avatarColor(name) {
 function roleClass(r) {
   if (r === '商家') return 'role-tag--sage'
   if (r === '管理员') return 'role-tag--ink'
+  if (r === '食堂负责人') return 'role-tag--blue'
   return ''
 }
 
@@ -249,6 +251,11 @@ onMounted(async () => {
 .role-tag--ink {
   background: #efece6;
   color: var(--ink);
+}
+
+.role-tag--blue {
+  background: #e9eef7;
+  color: #4c6188;
 }
 
 .cell-status {

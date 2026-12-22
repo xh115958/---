@@ -26,10 +26,12 @@ export const useUserStore = defineStore('user', {
     isStudent: (s) => s.info?.role === 'student',
     isMerchant: (s) => s.info?.role === 'merchant',
     isAdmin: (s) => s.info?.role === 'admin',
+    isManager: (s) => s.info?.role === 'manager',
     initials: (s) => (s.info?.nickname || '客').slice(0, 1),
     homePath: (s) => {
       if (s.info?.role === 'merchant') return '/merchant/dashboard'
       if (s.info?.role === 'admin') return '/admin/dashboard'
+      if (s.info?.role === 'manager') return '/manager/workorders'
       return '/'
     }
   },

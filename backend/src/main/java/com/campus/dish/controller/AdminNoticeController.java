@@ -4,6 +4,7 @@ import com.campus.dish.common.PageResult;
 import com.campus.dish.common.Result;
 import com.campus.dish.dto.NoticeRequest;
 import com.campus.dish.dto.NoticeVO;
+import com.campus.dish.security.RequirePermission;
 import com.campus.dish.security.RequireRole;
 import com.campus.dish.service.NoticeService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "管理端 · 公告与轮播")
 @RequireRole({"ADMIN"})
+@RequirePermission("notice:manage")
 @RestController
 @RequestMapping("/api/admin/notices")
 @RequiredArgsConstructor

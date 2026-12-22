@@ -25,6 +25,12 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 20MB
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 800ms
+      connect-timeout: 800ms
 
 mybatis-plus:
   configuration:
@@ -43,8 +49,29 @@ app:
     secret: campus-dish-jwt-secret-key-please-change-in-production-2026
     expire-hours: 24
   upload:
+    # 本地存储兜底目录，同时保留 /uploads/** 兼容历史图片
     path: D:/Projects/campus-dish/backend/uploads
     url-prefix: http://localhost:8080/uploads
+  storage:
+    # local = 本地磁盘兜底；minio = MinIO / S3 兼容对象存储（本地开发可用 moto_server 模拟 S3，生产直连 MinIO）
+    type: ${STORAGE_TYPE:minio}
+    public-url: ${STORAGE_PUBLIC_URL:http://localhost:9000}
+    minio:
+      endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
+      access-key: ${MINIO_ACCESS_KEY:minioadmin}
+      secret-key: ${MINIO_SECRET_KEY:minioadmin}
+      bucket: ${MINIO_BUCKET:campus-dish}
+      region: us-east-1
+  cache:
+    enabled: ${CACHE_ENABLED:true}
+    default-ttl-seconds: 60
+  ai:
+    # 预留 AI 智能问答助手：默认关闭真实模型，使用 Mock Provider；接入大模型时改 provider 并实现 AiChatProvider 即可
+    enabled: ${AI_ENABLED:false}
+    provider: ${AI_PROVIDER:mock}
+    name: 食光 AI 助手
+    welcome: 你好，我是食光 AI 助手（当前为预留模式）。你可以问我“今天吃什么”“怎么发表评价”“如何查看整改工单”。
+    model: ${AI_MODEL:}
 
 logging:
   level:

@@ -9,6 +9,14 @@ USE `campus_dish`;
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+TRUNCATE TABLE `sys_audit_log`;
+TRUNCATE TABLE `sys_role_permission`;
+TRUNCATE TABLE `sys_permission`;
+TRUNCATE TABLE `sys_role`;
+TRUNCATE TABLE `notification`;
+TRUNCATE TABLE `work_order_log`;
+TRUNCATE TABLE `work_order`;
+TRUNCATE TABLE `ai_chat_message`;
 TRUNCATE TABLE `review_like`;
 TRUNCATE TABLE `review_image`;
 TRUNCATE TABLE `review`;
@@ -34,13 +42,15 @@ SET FOREIGN_KEY_CHECKS = 1;
 --   20210102   / 123456   （学生 · 李四）
 --   20210103   / 123456   （学生 · 王五）
 --   merchant01 / 123456   （商家 · 川味小炒窗口）
+--   canteen01  / 123456   （食堂负责人 · 第一食堂，数据权限=CANTEEN）
 -- -------------------------------------------------------------
-INSERT INTO `user` (`id`, `username`, `password`, `nickname`, `phone`, `role`, `status`) VALUES
-(1, 'admin',      '$2b$10$32pViaLsqtiiWWDRNH/ATORoo78R801KEOpxOuxQNCtdyUgLE3BMO', '系统管理员', '13800000000', 'ADMIN',    1),
-(2, '20210101',   '$2b$10$TKzX7Pm2d.eN1HxC0ixpKuqmyH8PSF.y1gT5UcH.PKP6468qjr3MC', '张三',       '13800000001', 'STUDENT',  1),
-(3, '20210102',   '$2b$10$TKzX7Pm2d.eN1HxC0ixpKuqmyH8PSF.y1gT5UcH.PKP6468qjr3MC', '李四',       '13800000002', 'STUDENT',  1),
-(4, '20210103',   '$2b$10$TKzX7Pm2d.eN1HxC0ixpKuqmyH8PSF.y1gT5UcH.PKP6468qjr3MC', '王五',       '13800000003', 'STUDENT',  1),
-(5, 'merchant01', '$2b$10$TKzX7Pm2d.eN1HxC0ixpKuqmyH8PSF.y1gT5UcH.PKP6468qjr3MC', '川味小炒',   '13900000001', 'MERCHANT', 1);
+INSERT INTO `user` (`id`, `username`, `password`, `nickname`, `phone`, `role`, `canteen_id`, `status`) VALUES
+(1, 'admin',      '$2b$10$32pViaLsqtiiWWDRNH/ATORoo78R801KEOpxOuxQNCtdyUgLE3BMO', '系统管理员',   '13800000000', 'ADMIN',            NULL, 1),
+(2, '20210101',   '$2b$10$TKzX7Pm2d.eN1HxC0ixpKuqmyH8PSF.y1gT5UcH.PKP6468qjr3MC', '张三',         '13800000001', 'STUDENT',          NULL, 1),
+(3, '20210102',   '$2b$10$TKzX7Pm2d.eN1HxC0ixpKuqmyH8PSF.y1gT5UcH.PKP6468qjr3MC', '李四',         '13800000002', 'STUDENT',          NULL, 1),
+(4, '20210103',   '$2b$10$TKzX7Pm2d.eN1HxC0ixpKuqmyH8PSF.y1gT5UcH.PKP6468qjr3MC', '王五',         '13800000003', 'STUDENT',          NULL, 1),
+(5, 'merchant01', '$2b$10$TKzX7Pm2d.eN1HxC0ixpKuqmyH8PSF.y1gT5UcH.PKP6468qjr3MC', '川味小炒',     '13900000001', 'MERCHANT',         NULL, 1),
+(6, 'canteen01',  '$2b$10$TKzX7Pm2d.eN1HxC0ixpKuqmyH8PSF.y1gT5UcH.PKP6468qjr3MC', '第一食堂负责人', '13900000002', 'CANTEEN_MANAGER',  1,    1);
 
 -- -------------------------------------------------------------
 -- 2. 食堂
@@ -186,13 +196,22 @@ INSERT INTO `user_taste` (`user_id`, `spicy_pref`, `price_min`, `price_max`, `pr
 -- -------------------------------------------------------------
 -- 10. 推荐记录（演示“猜你喜欢”接口的返回结构）
 -- -------------------------------------------------------------
-INSERT INTO `recommend_log` (`user_id`, `dish_id`, `strategy`, `score`, `reason`) VALUES
-(2, 5,  'CF',      0.92, '和你口味相似的同学都在点'),
-(2, 11, 'CONTENT', 0.88, '你常给麻辣口味的菜品打高分'),
-(2, 15, 'HOT',     0.85, '本周第二食堂热销第三'),
-(3, 2,  'CF',      0.90, '相似用户好评率 96%'),
-(3, 7,  'CONTENT', 0.86, '你偏好酸辣口味'),
-(4, 9,  'RULE',    0.80, '符合你的减脂与价格偏好');
+INSERT INTO `recommend_log` (`user_id`, `dish_id`, `strategy`, `score`, `reason`, `clicked`, `clicked_time`, `create_time`) VALUES
+(2, 5,  'CF',      0.92, '和你口味相似的同学都在点',       1, DATE_SUB(NOW(), INTERVAL 4 DAY), DATE_SUB(NOW(), INTERVAL 5 DAY)),
+(2, 11, 'CONTENT', 0.88, '你常给麻辣口味的菜品打高分',     0, NULL, DATE_SUB(NOW(), INTERVAL 4 DAY)),
+(2, 15, 'HOT',     0.85, '本周第二食堂热销第三',             1, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 4 DAY)),
+(3, 2,  'CF',      0.90, '相似用户好评率 96%',               1, DATE_SUB(NOW(), INTERVAL 3 DAY), DATE_SUB(NOW(), INTERVAL 3 DAY)),
+(3, 7,  'CONTENT', 0.86, '你偏好酸辣口味',                   0, NULL, DATE_SUB(NOW(), INTERVAL 2 DAY)),
+(4, 9,  'RULE',    0.80, '符合你的减脂与价格偏好',           0, NULL, DATE_SUB(NOW(), INTERVAL 2 DAY)),
+(2, 1,  'CONTENT', 0.81, '你常给川菜打高分',                 1, DATE_SUB(NOW(), INTERVAL 2 DAY), DATE_SUB(NOW(), INTERVAL 2 DAY)),
+(3, 11, 'HOT',     0.84, '本周人气飙升',                     1, DATE_SUB(NOW(), INTERVAL 1 DAY), DATE_SUB(NOW(), INTERVAL 1 DAY)),
+(4, 14, 'HOT',     0.79, '早餐时段热门',                     0, NULL, DATE_SUB(NOW(), INTERVAL 1 DAY)),
+(2, 12, 'CONTENT', 0.83, '偏好香辣口味',                     0, NULL, DATE_SUB(NOW(), INTERVAL 1 DAY)),
+(3, 15, 'RULE',    0.82, '价格与口味匹配',                   1, NOW(), DATE_SUB(NOW(), INTERVAL 2 HOUR)),
+(4, 11, 'CF',      0.87, '和你口味相似的同学都在点',         0, NULL, DATE_SUB(NOW(), INTERVAL 2 HOUR)),
+(2, 5,  'FEEDBACK', 1.0, 'feedback:CLICK:CF',                0, NULL, DATE_SUB(NOW(), INTERVAL 4 DAY)),
+(2, 15, 'FEEDBACK', 1.0, 'feedback:CLICK:HOT',               0, NULL, DATE_SUB(NOW(), INTERVAL 3 DAY)),
+(3, 2,  'FEEDBACK', 1.0, 'feedback:CLICK:CF',                0, NULL, DATE_SUB(NOW(), INTERVAL 3 DAY));
 
 -- -------------------------------------------------------------
 -- 11. 公告与轮播
@@ -232,3 +251,78 @@ SET d.favorite_count = (SELECT COUNT(*) FROM `favorite` f WHERE f.dish_id = d.id
 SELECT d.id, d.name, d.avg_score, d.review_count, d.favorite_count
 FROM `dish` d
 ORDER BY d.avg_score DESC;
+
+-- =============================================================
+-- 13. RBAC 角色、权限点与授权（2026-12 企业级能力补齐）
+-- =============================================================
+INSERT INTO `sys_role` (`id`, `code`, `name`, `description`, `data_scope`, `builtin`, `status`) VALUES
+(1, 'ADMIN',           '系统管理员',   '拥有全部权限，数据范围=全部',                 'ALL',     1, 1),
+(2, 'MERCHANT',        '商家',         '管理自有窗口与菜品，处理本窗口整改工单',       'STALL',   1, 1),
+(3, 'CANTEEN_MANAGER', '食堂负责人',   '仅能查看/管理所属食堂的工单与数据（按 canteen_id 过滤）', 'CANTEEN', 1, 1),
+(4, 'STUDENT',         '学生',         '浏览评价、收藏与使用 AI 助手，数据仅限本人',   'SELF',    1, 1);
+
+INSERT INTO `sys_permission` (`id`, `code`, `name`, `module`, `description`, `sort`) VALUES
+(1,  'dashboard:view',      '查看数据看板',   '数据统计', '管理端数据总览',                       1),
+(2,  'review:audit',        '审核评价',       '内容治理', '通过/拒绝待审核评价',                  2),
+(3,  'user:manage',         '用户管理',       '系统管理', '启禁用账号、重置密码',                 3),
+(4,  'dish:manage',         '管理菜品',       '内容管理', '上下架/编辑菜品',                      4),
+(5,  'notice:manage',       '管理公告',       '内容管理', '发布/下线公告与轮播',                  5),
+(6,  'workorder:view',      '查看整改工单',   '食安治理', '按数据权限查看工单与流转日志',         6),
+(7,  'workorder:handle',    '处理整改工单',   '食安治理', '开始处理、提交整改',                   7),
+(8,  'workorder:manage',    '管理整改工单',   '食安治理', '派单、验收、驳回、关闭工单',           8),
+(9,  'rbac:manage',         '角色权限管理',   '系统管理', '查看与配置角色权限矩阵',               9),
+(10, 'auditlog:view',       '查看审计日志',   '系统管理', '查询写操作审计日志',                   10),
+(11, 'recommend:analytics', '推荐效果评估',   '数据统计', '查看推荐曝光/点击/CTR 看板',           11),
+(12, 'ai:chat',             '使用 AI 助手',   '智能助手', '使用智能问答助手（预留）',             12),
+(13, 'notification:view',   '消息通知',       '消息中心', '查看个人通知',                         13),
+(14, 'merchant:console',    '商家工作台',     '商家中心', '进入商家后台',                         14),
+(15, 'canteen:manage',      '食堂数据管理',   '食安治理', '按所属食堂管理数据',                   15);
+
+-- ADMIN：全部权限
+INSERT INTO `sys_role_permission` (`role_id`, `permission_id`) VALUES
+(1,1),(1,2),(1,3),(1,4),(1,5),(1,6),(1,7),(1,8),(1,9),(1,10),(1,11),(1,12),(1,13),(1,14),(1,15);
+-- MERCHANT：商家工作台 + 工单查看/处理 + 通知 + AI
+INSERT INTO `sys_role_permission` (`role_id`, `permission_id`) VALUES
+(2,6),(2,7),(2,12),(2,13),(2,14);
+-- CANTEEN_MANAGER：看板 + 工单全流程 + 通知 + AI
+INSERT INTO `sys_role_permission` (`role_id`, `permission_id`) VALUES
+(3,1),(3,6),(3,7),(3,8),(3,12),(3,13),(3,15);
+-- STUDENT：AI 助手 + 通知
+INSERT INTO `sys_role_permission` (`role_id`, `permission_id`) VALUES
+(4,12),(4,13);
+
+-- =============================================================
+-- 14. 通知中心演示数据
+-- =============================================================
+INSERT INTO `notification` (`user_id`, `type`, `title`, `content`, `biz_type`, `biz_id`, `link`, `is_read`, `create_time`) VALUES
+(1, 'SYSTEM',       '欢迎使用校园菜品评价与推荐系统', 'RBAC、审计日志、整改工单与推荐评估看板已上线。', 'SYSTEM', NULL, '/admin/dashboard', 0, DATE_SUB(NOW(), INTERVAL 2 HOUR)),
+(2, 'REVIEW_AUDIT', '你的评价已通过审核',             '宫保鸡丁的评价已通过审核并计入菜品评分。',     'REVIEW', 1,    '/me',              0, DATE_SUB(NOW(), INTERVAL 5 HOUR)),
+(2, 'MERCHANT_REPLY','商家回复了你的评价',            '川味小炒回复了你对宫保鸡丁的评价。',           'REVIEW', 1,    '/dish/1',          1, DATE_SUB(NOW(), INTERVAL 1 DAY)),
+(5, 'WORK_ORDER',   '你有一个新的整改工单待处理',     '第一食堂 · 川味小炒：后厨卫生整改，请尽快处理。', 'WORK_ORDER', 1, '/merchant/workorders', 0, DATE_SUB(NOW(), INTERVAL 3 HOUR)),
+(6, 'WORK_ORDER',   '第一食堂有工单已超时升级',       '工单 WO-DEMO-0001 已超过整改时限，请跟进处理。', 'WORK_ORDER', 1, '/manager/workorders',  0, DATE_SUB(NOW(), INTERVAL 1 HOUR));
+
+-- =============================================================
+-- 15. 食安/整改工单演示数据（覆盖超时升级与不同状态）
+-- =============================================================
+INSERT INTO `work_order`
+(`id`, `order_no`, `title`, `type`, `source`, `source_id`, `canteen_id`, `stall_id`, `dish_id`, `description`, `severity`, `status`, `handler_id`, `deadline`, `measure`, `escalate_level`, `escalated`, `created_by`, `create_time`, `handled_at`) VALUES
+(1, 'WO-DEMO-0001', '川味小炒后厨卫生整改', 'HYGIENE', 'REVIEW', 7, 1, 1, 3,
+ '评价反馈“肉片有点少，油偏多”，且卫生评分偏低，请核查后厨操作规范与用油情况。',
+ 'HIGH', 'PENDING', NULL, DATE_SUB(NOW(), INTERVAL 2 HOUR), NULL, 1, 1, 1, DATE_SUB(NOW(), INTERVAL 14 HOUR), NULL),
+(2, 'WO-DEMO-0002', '麻辣香锅档口异物投诉核查', 'FOOD_SAFETY', 'MANUAL', NULL, 2, 4, 11,
+ '学生反映麻辣香锅中发现头发，要求档口立即自查食材遮盖与佩戴工作帽情况。',
+ 'CRITICAL', 'PROCESSING', 1, DATE_ADD(NOW(), INTERVAL 10 HOUR),
+ '已要求档口停业自查 2 小时，重新整理食材并补齐防尘罩。', 0, 0, 1, DATE_SUB(NOW(), INTERVAL 3 HOUR), DATE_SUB(NOW(), INTERVAL 2 HOUR)),
+(3, 'WO-DEMO-0003', '面食档出餐效率整改', 'SERVICE', 'MANUAL', NULL, 1, 2, 5,
+ '午餐高峰排队超过 15 分钟，要求优化备餐与叫号流程。',
+ 'MEDIUM', 'RECTIFIED', 1, DATE_ADD(NOW(), INTERVAL 20 HOUR),
+ '增加高峰时段 2 名帮工，预制备餐并启用取餐叫号。', 0, 0, 1, DATE_SUB(NOW(), INTERVAL 1 DAY), DATE_SUB(NOW(), INTERVAL 20 HOUR));
+
+INSERT INTO `work_order_log` (`work_order_id`, `action`, `from_status`, `to_status`, `operator_id`, `operator_name`, `remark`, `create_time`) VALUES
+(1, 'CREATE',   NULL,          'PENDING',    1, '系统',           '关联评价 #7 自动生成工单', DATE_SUB(NOW(), INTERVAL 14 HOUR)),
+(1, 'ESCALATE', 'PENDING',     'PENDING',    NULL, '系统定时任务', '超过整改时限，自动升级（第 1 次）并通知管理员与食堂负责人', DATE_SUB(NOW(), INTERVAL 1 HOUR)),
+(2, 'CREATE',   NULL,          'PENDING',    1, '系统管理员',     '人工创建工单',             DATE_SUB(NOW(), INTERVAL 3 HOUR)),
+(2, 'START',    'PENDING',     'PROCESSING', 1, '系统管理员',     '已联系档口负责人现场核查', DATE_SUB(NOW(), INTERVAL 2 HOUR)),
+(3, 'CREATE',   NULL,          'PENDING',    1, '系统管理员',     '人工创建工单',             DATE_SUB(NOW(), INTERVAL 1 DAY)),
+(3, 'START',    'PENDING',     'PROCESSING', 1, '系统管理员',     '开始整改',                 DATE_SUB(NOW(), INTERVAL 20 HOUR)),
+(3, 'RECTIFY',  'PROCESSING',  'RECTIFIED',  1, '系统管理员',     '提交整改措施待验收',       DATE_SUB(NOW(), INTERVAL 18 HOUR));

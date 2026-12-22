@@ -10,11 +10,13 @@ import com.campus.dish.entity.Stall;
 import com.campus.dish.mapper.CanteenMapper;
 import com.campus.dish.mapper.DishMapper;
 import com.campus.dish.mapper.StallMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,17 +24,27 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CanteenService {
 
+    private static final String PUBLIC_LIST_KEY = "canteens:public";
+
     private final CanteenMapper canteenMapper;
     private final StallMapper stallMapper;
     private final DishMapper dishMapper;
+    private final CacheService cacheService;
 
-    /** 公开：营业中的食堂 */
+    /** 公开：营业中的食堂（缓存 5 分钟，变更时主动失效） */
     public List<CanteenVO> listPublic() {
+        List<CanteenVO> cached = cacheService.get(PUBLIC_LIST_KEY, new TypeReference<List<CanteenVO>>() {
+        });
+        if (cached != null) {
+            return cached;
+        }
         List<Canteen> list = canteenMapper.selectList(Wrappers.<Canteen>lambdaQuery()
                 .eq(Canteen::getStatus, 1)
                 .orderByAsc(Canteen::getSort)
                 .orderByAsc(Canteen::getId));
-        return toVOList(list);
+        List<CanteenVO> vo = toVOList(list);
+        cacheService.put(PUBLIC_LIST_KEY, vo, Duration.ofMinutes(5));
+        return vo;
     }
 
     /** 管理端：全部食堂（含停业） */
@@ -64,6 +76,7 @@ public class CanteenService {
         c.setSort(req.sort() != null ? req.sort() : 0);
         c.setStatus(req.status() != null ? req.status() : 1);
         canteenMapper.insert(c);
+        cacheService.evict(PUBLIC_LIST_KEY);
         return toVO(canteenMapper.selectById(c.getId()));
     }
 
@@ -105,6 +118,7 @@ public class CanteenService {
             c.setStatus(req.status());
         }
         canteenMapper.updateById(c);
+        cacheService.evict(PUBLIC_LIST_KEY);
         return toVO(canteenMapper.selectById(id));
     }
 
@@ -116,6 +130,7 @@ public class CanteenService {
             throw BusinessException.conflict("该食堂下还有窗口，无法删除");
         }
         canteenMapper.deleteById(id);
+        cacheService.evict(PUBLIC_LIST_KEY);
     }
 
     private Canteen requireCanteen(Long id) {

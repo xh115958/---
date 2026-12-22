@@ -5,6 +5,7 @@ import com.campus.dish.common.Result;
 import com.campus.dish.dto.DishListVO;
 import com.campus.dish.dto.DishQuery;
 import com.campus.dish.dto.StatusRequest;
+import com.campus.dish.security.RequirePermission;
 import com.campus.dish.security.RequireRole;
 import com.campus.dish.service.AdminService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "管理端 · 菜品")
 @RequireRole({"ADMIN"})
+@RequirePermission("dish:manage")
 @RestController
 @RequestMapping("/api/admin/dishes")
 @RequiredArgsConstructor

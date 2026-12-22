@@ -11,6 +11,7 @@ public record UserVO(
         String avatar,
         String phone,
         String role,
+        Long canteenId,
         Integer status,
         LocalDateTime createTime
 ) {
@@ -22,6 +23,7 @@ public record UserVO(
                 user.getAvatar(),
                 user.getPhone(),
                 user.getRole(),
+                user.getCanteenId(),
                 user.getStatus(),
                 user.getCreateTime()
         );

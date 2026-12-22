@@ -23,10 +23,13 @@ import com.campus.dish.mapper.TagMapper;
 import com.campus.dish.mapper.UserTasteMapper;
 import com.campus.dish.security.LoginUser;
 import com.campus.dish.security.UserContext;
+import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -63,6 +66,7 @@ public class RecommendService {
     private final RecommendLogMapper recommendLogMapper;
     private final DishViewAssembler assembler;
     private final NoticeService noticeService;
+    private final CacheService cacheService;
 
     // ------------------------------------------------------------------
     // 对外接口
@@ -365,6 +369,12 @@ public class RecommendService {
             throw BusinessException.notFound("菜品不存在");
         }
         int size = Math.max(1, Math.min(limit, 20));
+        String cacheKey = "recommend:similar:" + dishId + ":" + size;
+        List<DishListVO> cached = cacheService.get(cacheKey, new TypeReference<List<DishListVO>>() {
+        });
+        if (cached != null) {
+            return cached;
+        }
         List<Dish> others = dishMapper.selectList(Wrappers.<Dish>lambdaQuery()
                 .eq(Dish::getStatus, 1).ne(Dish::getId, dishId));
         Map<Long, List<Long>> dishTags = loadDishTags();
@@ -392,11 +402,14 @@ public class RecommendService {
                 }).reversed())
                 .limit(size)
                 .toList();
-        return assembler.toVOList(sorted);
+        List<DishListVO> result = assembler.toVOList(sorted);
+        cacheService.put(cacheKey, result, Duration.ofSeconds(120));
+        return result;
     }
 
     /**
-     * 推荐反馈埋点：CLICK 记 +1，DISLIKE 记 -1；后续推荐会把 DISLIKE 的菜品过滤掉。
+     * 推荐反馈埋点：CLICK 记 +1 并把最近一条未点击的对应策略曝光行标记为已点击；
+     * DISLIKE 记 -1，后续推荐会把 DISLIKE 的菜品过滤掉。
      */
     @Transactional(rollbackFor = Exception.class)
     public void feedback(FeedbackRequest req) {
@@ -405,11 +418,30 @@ public class RecommendService {
         if (dish == null) {
             throw BusinessException.notFound("菜品不存在");
         }
+        LocalDateTime now = LocalDateTime.now();
+        if ("CLICK".equals(req.action())) {
+            RecommendLog latestExposure = recommendLogMapper.selectOne(Wrappers.<RecommendLog>lambdaQuery()
+                    .eq(RecommendLog::getUserId, user.id())
+                    .eq(RecommendLog::getDishId, req.dishId())
+                    .ne(RecommendLog::getStrategy, "FEEDBACK")
+                    .eq(RecommendLog::getClicked, 0)
+                    .orderByDesc(RecommendLog::getCreateTime)
+                    .orderByDesc(RecommendLog::getId)
+                    .last("LIMIT 1"));
+            if (latestExposure != null) {
+                recommendLogMapper.update(null, Wrappers.<RecommendLog>lambdaUpdate()
+                        .eq(RecommendLog::getId, latestExposure.getId())
+                        .set(RecommendLog::getClicked, 1)
+                        .set(RecommendLog::getClickedTime, now));
+            }
+        }
         RecommendLog log = new RecommendLog();
         log.setUserId(user.id());
         log.setDishId(req.dishId());
         log.setStrategy("FEEDBACK");
         log.setScore("CLICK".equals(req.action()) ? 1.0 : -1.0);
+        log.setClicked(0);
+        log.setCreateTime(now);
         String reason = "feedback:" + req.action() + (req.strategy() != null ? ":" + req.strategy() : "");
         log.setReason(reason.length() > 200 ? reason.substring(0, 200) : reason);
         recommendLogMapper.insert(log);
@@ -499,6 +531,8 @@ public class RecommendService {
             log.setStrategy(item.strategy());
             log.setScore(item.score());
             log.setReason(item.reason());
+            log.setClicked(0);
+            log.setCreateTime(LocalDateTime.now());
             recommendLogMapper.insert(log);
         }
     }

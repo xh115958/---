@@ -53,6 +53,32 @@
       </div>
     </div>
 
+    <div class="sys-strip">
+      <div class="sys-strip__item">
+        <span class="sys-dot" :class="{ on: sys.cache?.redisConnected }"></span>
+        <span>缓存引擎</span>
+        <b>{{ sys.cache?.provider === 'redis' ? 'Redis' : '本地降级缓存' }}</b>
+      </div>
+      <div class="sys-strip__item">
+        <span>缓存命中率</span>
+        <b>{{ sys.cache?.hitRate != null ? sys.cache.hitRate + '%' : '—' }}</b>
+      </div>
+      <div class="sys-strip__item">
+        <span>缓存 Key</span>
+        <b>{{ sys.cache?.keys ?? '—' }}</b>
+      </div>
+      <div class="sys-strip__item">
+        <span>命中 / 未命中</span>
+        <b>{{ sys.cache?.hits ?? 0 }} / {{ sys.cache?.misses ?? 0 }}</b>
+      </div>
+      <div class="sys-strip__item">
+        <span class="sys-dot" :class="{ on: sys.storageProvider === 'minio' }"></span>
+        <span>对象存储</span>
+        <b>{{ sys.storageProvider === 'minio' ? 'MinIO / S3' : '本地上传目录' }}</b>
+      </div>
+      <router-link to="/admin/audit-logs" class="sys-strip__link">查看操作审计 →</router-link>
+    </div>
+
     <div class="notice">
       <div class="notice__icon">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -72,9 +98,10 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import Chart from '@/components/Chart.vue'
-import { getAdminOverview } from '@/api'
+import { getAdminOverview, getSystemStatus } from '@/api'
 
 const data = ref({ kpis: [], pending: 0, avgDaily: 0, hotDishes: [], ratingDist: [], canteenSatisfaction: { indicators: [], series: [] }, trend: [] })
+const sys = ref({ cache: {}, storageProvider: '' })
 
 const AXIS_LABEL = { color: '#B9B0A3', fontSize: 11 }
 
@@ -225,11 +252,58 @@ const radarOption = computed(() => {
 })
 
 onMounted(async () => {
-  data.value = await getAdminOverview()
+  const [overview, status] = await Promise.all([
+    getAdminOverview().catch(() => null),
+    getSystemStatus().catch(() => null)
+  ])
+  if (overview) data.value = overview
+  if (status) sys.value = status
 })
 </script>
 
 <style scoped>
+.sys-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.sys-strip__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sys-strip__item b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sys-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c9c0b3;
+}
+
+.sys-dot.on {
+  background: #58b36f;
+  box-shadow: 0 0 0 3px rgba(88, 179, 111, 0.16);
+}
+
+.sys-strip__link {
+  margin-left: auto;
+  color: var(--brand-deep);
+  font-weight: 600;
+}
+
 .admin-dash {
   display: grid;
   gap: 18px;

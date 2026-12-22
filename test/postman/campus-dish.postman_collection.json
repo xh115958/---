@@ -1,0 +1,1008 @@
+{
+  "info": {
+    "name": "campus-dish 校园菜品评价与推荐系统（企业级能力回归）",
+    "description": "覆盖登录鉴权、RBAC 权限与防锁死、审计日志、通知中心、整改工单状态机全链路、数据权限（食堂/窗口）、推荐点击埋点评估、AI 助手预留接口。运行前请确保后端已启动、MySQL/Redis 可用；本集合会写入测试工单等数据，可跑完后重导 db/schema.sql + db/data.sql 恢复演示数据。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "studentToken",
+      "value": ""
+    },
+    {
+      "key": "merchantToken",
+      "value": ""
+    },
+    {
+      "key": "managerToken",
+      "value": ""
+    },
+    {
+      "key": "workOrderId",
+      "value": ""
+    },
+    {
+      "key": "recommendDishId",
+      "value": "1"
+    },
+    {
+      "key": "recommendStrategy",
+      "value": "HOT"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 公开接口",
+      "item": [
+        {
+          "name": "公开统计",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('平台统计字段齐全', function () {\n  pm.expect(Number(j.data.dishCount)).to.be.above(0);\n  pm.expect(Number(j.data.canteenCount)).to.be.above(0);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/stats/public"
+          }
+        },
+        {
+          "name": "AI 助手状态（预留）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('返回 AI 助手配置', function () {\n  pm.expect(j.data.name).to.be.a('string');\n  pm.expect(j.data.provider).to.eql('mock');\n  pm.expect(j.data.enabled).to.eql(false);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/ai/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 登录（四种角色）",
+      "item": [
+        {
+          "name": "管理员登录",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('返回 token 与用户信息', function () {\n  pm.expect(j.data.token).to.be.a('string').and.not.empty;\n  pm.expect(j.data.user.username).to.eql('admin');\n});",
+                  "pm.collectionVariables.set('adminToken', j.data.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "学生登录",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('返回 token 与用户信息', function () {\n  pm.expect(j.data.token).to.be.a('string').and.not.empty;\n  pm.expect(j.data.user.username).to.eql('20210101');\n});",
+                  "pm.collectionVariables.set('studentToken', j.data.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"20210101\",\n  \"password\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "商家登录",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('返回 token 与用户信息', function () {\n  pm.expect(j.data.token).to.be.a('string').and.not.empty;\n  pm.expect(j.data.user.username).to.eql('merchant01');\n});",
+                  "pm.collectionVariables.set('merchantToken', j.data.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"merchant01\",\n  \"password\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "食堂负责人登录",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('返回 token 与用户信息', function () {\n  pm.expect(j.data.token).to.be.a('string').and.not.empty;\n  pm.expect(j.data.user.username).to.eql('canteen01');\n});",
+                  "pm.collectionVariables.set('managerToken', j.data.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"canteen01\",\n  \"password\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 RBAC / 数据权限 / 审计",
+      "item": [
+        {
+          "name": "系统运行状态（缓存 / 存储）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('缓存与存储信息存在', function () {\n  pm.expect(j.data.cache).to.be.an('object');\n  pm.expect(j.data.cache.provider).to.be.a('string');\n  pm.expect(j.data.storageProvider).to.be.a('string');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/system/status"
+          }
+        },
+        {
+          "name": "角色列表（4 个内置角色）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('角色与数据范围正确', function () {\n  pm.expect(j.data).to.be.an('array').with.lengthOf(4);\n  const admin = j.data.find(r => r.code === 'ADMIN');\n  pm.expect(admin.dataScope).to.eql('ALL');\n  pm.expect(admin.permissionCodes).to.include('rbac:manage');\n  const manager = j.data.find(r => r.code === 'CANTEEN_MANAGER');\n  pm.expect(manager.dataScope).to.eql('CANTEEN');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/rbac/roles"
+          }
+        },
+        {
+          "name": "权限点列表",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('权限点不少于 15 个', function () {\n  pm.expect(j.data).to.be.an('array');\n  pm.expect(j.data.length).to.be.at.least(15);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/rbac/permissions"
+          }
+        },
+        {
+          "name": "防锁死：禁止移除 ADMIN 的 rbac:manage",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('返回业务错误 400 且未破坏管理员权限', function () {\n  pm.expect(j.code).to.eql(400);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/rbac/roles/ADMIN/permissions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permissionCodes\": [\n    \"dashboard:view\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "审计日志分页",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('分页结构正确', function () {\n  pm.expect(j.data.records).to.be.an('array');\n  pm.expect(Number(j.data.total)).to.be.at.least(0);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/audit-logs?page=1&size=5"
+          }
+        },
+        {
+          "name": "学生访问审计日志应被拒绝（403）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('无权限返回 403', function () {\n  pm.expect(j.code).to.eql(403);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/audit-logs"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 消息通知中心",
+      "item": [
+        {
+          "name": "学生通知列表",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('返回通知分页', function () {\n  pm.expect(j.data.records).to.be.an('array');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/notifications?page=1&size=10"
+          }
+        },
+        {
+          "name": "学生未读消息数",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('未读数存在', function () {\n  pm.expect(String(j.data.count)).to.match(/^\\d+$/);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/notifications/unread-count"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 食安整改工单状态机",
+      "item": [
+        {
+          "name": "管理员工单列表",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('管理员可看到全部数据权限内工单', function () {\n  pm.expect(j.data.records).to.be.an('array');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders?page=1&size=10"
+          }
+        },
+        {
+          "name": "工单统计",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('统计字段齐全', function () {\n  pm.expect(j.data).to.have.property('total');\n  pm.expect(j.data).to.have.property('overdue');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders/stats"
+          }
+        },
+        {
+          "name": "人工创建整改工单",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('创建后状态为 PENDING', function () {\n  pm.expect(j.data.id).to.exist;\n  pm.expect(j.data.status).to.eql('PENDING');\n  pm.expect(j.data.orderNo).to.be.a('string');\n});",
+                  "pm.collectionVariables.set('workOrderId', j.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman 自动化测试工单\",\n  \"type\": \"HYGIENE\",\n  \"severity\": \"MEDIUM\",\n  \"canteenId\": \"1\",\n  \"description\": \"Postman / Newman 自动化测试创建：验证状态机完整流转链路。\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "开始处理 PENDING → PROCESSING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('状态为 PROCESSING', function () {\n  pm.expect(j.data.status).to.eql('PROCESSING');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders/{{workOrderId}}/start",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remark\": \"自动化测试：开始处理\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "提交整改 PROCESSING → RECTIFIED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('状态为 RECTIFIED，整改措施已保存', function () {\n  pm.expect(j.data.status).to.eql('RECTIFIED');\n  pm.expect(j.data.measure).to.include('防尘');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders/{{workOrderId}}/rectify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"measure\": \"已完成后厨清洁并补充防尘设施\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "验收退回 RECTIFIED → PROCESSING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('验收退回后回到 PROCESSING', function () {\n  pm.expect(j.data.status).to.eql('PROCESSING');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders/{{workOrderId}}/confirm",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accepted\": false,\n  \"remark\": \"自动化测试：退回补充整改\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "二次提交整改",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('状态为 RECTIFIED', function () {\n  pm.expect(j.data.status).to.eql('RECTIFIED');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders/{{workOrderId}}/rectify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"measure\": \"已二次清洁并完成复查\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "验收通过 RECTIFIED → CONFIRMED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('状态为 CONFIRMED', function () {\n  pm.expect(j.data.status).to.eql('CONFIRMED');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders/{{workOrderId}}/confirm",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accepted\": true,\n  \"remark\": \"自动化测试：验收通过\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "关闭归档 CONFIRMED → CLOSED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('状态为 CLOSED', function () {\n  pm.expect(j.data.status).to.eql('CLOSED');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders/{{workOrderId}}/close",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remark\": \"自动化测试：关闭归档\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "工单详情（含流转日志）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('日志覆盖 CREATE→START→RECTIFY→REJECT→CONFIRM→CLOSE', function () {\n  pm.expect(j.data.order.status).to.eql('CLOSED');\n  const actions = j.data.logs.map(l => l.action);\n  ['CREATE','START','RECTIFY','REJECT','CONFIRM','CLOSE'].forEach(a => pm.expect(actions).to.include(a));\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders/{{workOrderId}}"
+          }
+        },
+        {
+          "name": "手动扫描超时工单",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('返回升级数量', function () {\n  pm.expect(j.data).to.have.property('escalated');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders/scan-timeout"
+          }
+        },
+        {
+          "name": "食堂负责人数据权限（仅本食堂）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('所有工单均属于第一食堂', function () {\n  pm.expect(j.data.records.length).to.be.above(0);\n  pm.expect(j.data.records.every(r => String(r.canteenId) === '1')).to.eql(true);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders?page=1&size=50"
+          }
+        },
+        {
+          "name": "商家数据权限（仅本窗口）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('所有工单均属于商家窗口（stallId=1）', function () {\n  pm.expect(j.data.records.every(r => String(r.stallId) === '1')).to.eql(true);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{merchantToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/workorders?page=1&size=50"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 推荐埋点与评估",
+      "item": [
+        {
+          "name": "管理员查看推荐评估看板",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('评估数据包含策略、趋势与菜品排行', function () {\n  pm.expect(j.data.strategies).to.be.an('array').with.lengthOf(4);\n  pm.expect(j.data.trend).to.be.an('array');\n  pm.expect(j.data.topDishes).to.be.an('array');\n  pm.expect(Number(j.data.impressionCount)).to.be.above(0);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/stats/recommend?days=7"
+          }
+        },
+        {
+          "name": "学生首页推荐",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('返回个性化推荐列表', function () {\n  pm.expect(j.data.forYou).to.be.an('array');\n  if (j.data.forYou.length) {\n    pm.collectionVariables.set('recommendDishId', j.data.forYou[0].dish.id);\n    pm.collectionVariables.set('recommendStrategy', j.data.forYou[0].strategy);\n  }\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/recommend/home"
+          }
+        },
+        {
+          "name": "推荐点击埋点（CLICK）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('反馈提交成功', function () {\n  pm.expect(j.code).to.eql(200);\n  pm.expect(j.message).to.include('反馈');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/recommend/feedback",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dishId\": \"{{recommendDishId}}\",\n  \"action\": \"CLICK\",\n  \"strategy\": \"{{recommendStrategy}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 AI 智能问答助手（预留 Mock）",
+      "item": [
+        {
+          "name": "学生向 AI 助手提问工单流转",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();\npm.test('HTTP 200 且业务 code=200', function () {\n  pm.expect(pm.response.code).to.eql(200);\n  pm.expect(j.code).to.eql(200);\n});",
+                  "pm.test('Mock Provider 回复包含状态机与超时升级说明', function () {\n  pm.expect(j.data.reply).to.include('状态机');\n  pm.expect(j.data.reply).to.include('超时');\n  pm.expect(j.data.placeholder).to.eql(true);\n  pm.expect(j.data.sessionId).to.be.a('string').and.not.empty;\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/ai/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"整改工单怎么流转？\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

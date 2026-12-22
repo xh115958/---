@@ -26,8 +26,11 @@ public class User {
 
     private String phone;
 
-    /** STUDENT / MERCHANT / ADMIN */
+    /** STUDENT / MERCHANT / ADMIN / CANTEEN_MANAGER */
     private String role;
+
+    /** CANTEEN_MANAGER 所属食堂ID，用于 CANTEEN 数据权限过滤 */
+    private Long canteenId;
 
     /** 1 正常 0 禁用 */
     private Integer status;

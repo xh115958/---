@@ -2,10 +2,12 @@ package com.campus.dish.controller;
 
 import com.campus.dish.common.BusinessException;
 import com.campus.dish.common.Result;
+import com.campus.dish.security.AuditLog;
 import com.campus.dish.security.UserContext;
+import com.campus.dish.service.StorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.beans.factory.annotation.Value;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -13,34 +15,29 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
+/**
+ * 文件上传：存储逻辑委托给 StorageService（minio / local），控制器只负责参数校验与响应组装。
+ */
 @Tag(name = "文件上传")
 @RestController
 @RequestMapping("/api/files")
+@RequiredArgsConstructor
 public class FileController {
 
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp");
     private static final long MAX_SIZE = 5 * 1024 * 1024L;
 
-    @Value("${app.upload.path}")
-    private String uploadPath;
-
-    @Value("${app.upload.url-prefix}")
-    private String urlPrefix;
+    private final StorageService storageService;
 
     @Operation(summary = "上传图片（multipart/form-data，字段名 file，≤5MB，jpg/jpeg/png/webp）")
+    @AuditLog(module = "文件", action = "上传图片", targetType = "FILE")
     @PostMapping("/upload")
-    public Result<Map<String, Object>> upload(@RequestParam("file") MultipartFile file) throws IOException {
+    public Result<Map<String, Object>> upload(@RequestParam("file") MultipartFile file) {
         UserContext.require();
         if (file == null || file.isEmpty()) {
             throw BusinessException.of("请选择要上传的文件");
@@ -63,19 +60,17 @@ public class FileController {
             throw BusinessException.of("仅支持上传图片文件");
         }
 
-        String datePath = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy/MM"));
-        Path dir = Paths.get(uploadPath).toAbsolutePath().normalize().resolve(datePath);
-        Files.createDirectories(dir);
-        String filename = UUID.randomUUID().toString().replace("-", "") + "." + ext;
-        file.transferTo(dir.resolve(filename).toFile());
-
-        String prefix = urlPrefix.endsWith("/") ? urlPrefix.substring(0, urlPrefix.length() - 1) : urlPrefix;
-        String url = prefix + "/" + datePath + "/" + filename;
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("url", url);
-        data.put("name", original);
-        data.put("size", file.getSize());
-        return Result.ok(data, "上传成功");
+        try {
+            StorageService.StoredFile stored = storageService.store(file, ext);
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("url", stored.url());
+            data.put("name", stored.originalName() != null ? stored.originalName() : original);
+            data.put("size", stored.size());
+            data.put("provider", stored.provider());
+            data.put("objectKey", stored.objectKey());
+            return Result.ok(data, "上传成功");
+        } catch (IOException e) {
+            throw new BusinessException("文件上传失败：" + e.getMessage());
+        }
     }
 }

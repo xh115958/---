@@ -1,128 +1,123 @@
-# 校园菜品评价与推荐系统
+# 校园菜品评价与推荐系统（食光）
 
-Vue3 + Spring Boot 3 毕业设计项目。功能覆盖菜品浏览筛选、多维评分评价、内容审核、混合推荐与数据看板。
+Vue 3 + Spring Boot 3 + MySQL 8 毕业设计项目。围绕「学生找菜与真实评价 → 内容审核 → 食安整改工单闭环 → 食堂负责人验收 → 推荐埋点评估」构建业务闭环，并在 v1.2 补齐企业级工程能力。
+
+## 功能亮点
+
+### 核心业务
+- 菜品浏览筛选、多维评分评价（口味/分量/性价比/卫生）、收藏、举报、内容审核。
+- 混合推荐引擎：内容画像（CONTENT）+ 协同过滤（CF）+ 热门兜底（HOT）+ 规则（RULE），每条推荐带可解释理由。
+- 商家端：经营概览、菜品增删改、评价回复与趋势。
+- 管理端：数据看板（评价趋势/评分分布/热度排行/食堂满意度）。
+
+### 企业级能力（v1.2）
+- **RBAC + 数据权限 + 操作审计**：4 个内置角色、15 个权限点；数据范围 ALL/CANTEEN/STALL/SELF；ADMIN 防锁死；`/api` 写操作自动记录审计日志（成功/失败、耗时、IP）。
+- **消息通知中心**：审核结果、商家回复、举报处理、工单流转与超时升级通知；顶栏未读角标 + `/notifications` 消息页。
+- **Redis 缓存 + 对象存储**：公开统计、食堂列表、相似推荐、角色权限缓存（Redis 不可用自动降级本地）；文件上传走 MinIO/S3 兼容存储，失败回退本地。
+- **食安整改工单状态机 + 超时升级**：评价关键词/低分自动建单 → 商家整改 → 负责人验收/退回 → 关闭归档；定时扫描超时工单自动升级；全程流转日志。
+- **推荐埋点评估看板**：首页推荐点击埋点回写曝光并记录反馈；后台展示曝光、点击、CTR、策略对比、趋势与 Top 菜品。
+- **AI 智能问答助手（预留）**：`AiChatProvider` 接口 + Mock Provider，前端浮窗可对话；后续新增 Provider 即可接入真实大模型。
+- **测试与 CI**：JUnit 5 单测 16 个；Postman 集合 31 请求 / 60 断言；Newman 输出 JSON/JUnit/HTML 报告；本地 CI 脚本与 GitHub Actions。
 
 ## 目录结构
 
 ```
 campus-dish/
+├── backend/                 Spring Boot 3 后端（JWT、RBAC、工单、缓存、对象存储、AI 预留）
+├── frontend/                前端源码副本（开发目录：D:\VS\XH\campus-food-frontend）
 ├── db/
-│   ├── schema.sql        建库建表脚本（14 张表）
-│   └── data.sql          演示数据 + 评分统计重算
+│   ├── schema.sql           建库建表脚本（22 张表）
+│   └── data.sql             演示数据（6 用户、4 角色、3 工单、推荐埋点等）
 ├── docs/
-│   ├── 01-数据库设计.md      表结构、关系、设计决策说明
-│   ├── 02-接口清单.md        前后端契约（v1.0 的 48 个接口 + 为对接真实前端补齐的 8 个接口）
-│   └── 03-后端骨架说明.md    后端实现说明：包结构、业务规则、接口总览、启动与测试
-├── backend/              Spring Boot 后端（已完成，113 个 Java 文件、64+ 接口）
-├── frontend/             （占位）真实前端工程位于 D:\VS\XH\campus-food-frontend
-└── scripts/
-    └── smoke-test.ps1    后端全接口冒烟测试（115 项断言）
+│   ├── 01-数据库设计.md
+│   ├── 02-接口清单.md
+│   ├── 03-后端骨架说明.md
+│   └── 04-企业级能力与上线部署.md   ← 六项能力设计、测试、部署与答辩速答
+├── test/
+│   ├── postman/             Postman 集合与环境
+│   └── reports/             Newman 回归报告（html/json/xml）
+├── scripts/
+│   ├── smoke-test.ps1       原有全接口冒烟脚本（v1.1）
+│   ├── run-newman.ps1       Newman 接口回归（含 HTML 报告）
+│   └── ci-local.ps1         本地 CI：后端单测+打包、前端构建、可选 Newman
+└── .github/workflows/ci.yml GitHub Actions：后端单测/打包/启动/Newman + 前端构建
 ```
 
-## 第一步：导入数据库
+## 本地启动
 
-需要 MySQL 8.0+。首次导入：
+### 0. 依赖服务
+| 服务 | 地址 | 启动 |
+|---|---|---|
+| MySQL 8.0 | 3306 | `D:\DevEnv\start-mysql.bat`（root / 123456） |
+| Redis 5 | 6379 | `D:\DevEnv\redis\redis-server.exe D:\DevEnv\redis\redis.windows.conf` |
+| S3 兼容对象存储（本地用 moto mock） | 9000 | `D:\DevEnv\s3mock\venv\Scripts\moto_server.exe -H 127.0.0.1 -p 9000` |
 
-```bash
-mysql -u root -p < db/schema.sql
-mysql -u root -p < db/data.sql
-```
+> Redis/对象存储不可用不影响主流程：缓存自动降级本地，上传自动回退本地目录。生产环境使用真实 MinIO，配置环境变量见 `docs/04-企业级能力与上线部署.md`。
 
-验证：
-
-```sql
-USE campus_dish;
-SELECT id, name, avg_score, review_count FROM dish ORDER BY avg_score DESC LIMIT 5;
-```
-
-应能看到宫保鸡丁、番茄牛腩面等菜品带上了评分，`review_count` 不为 0。
-
-## 第二步：启动后端
-
+### 1. 导入数据库
 ```powershell
-# 确保 MySQL 在跑（本机免安装版）
-D:\DevEnv\start-mysql.bat
+$mysql = "D:\DevEnv\mysql-8.0.28\bin\mysql.exe"
+& $mysql -u root -p123456 --default-character-set=utf8mb4 -e "source D:/Projects/campus-dish/db/schema.sql"
+& $mysql -u root -p123456 --default-character-set=utf8mb4 campus_dish -e "source D:/Projects/campus-dish/db/data.sql"
+```
 
+### 2. 启动后端
+```powershell
 cd D:\Projects\campus-dish\backend
-mvn clean package -DskipTests
-java -jar target\campus-dish-backend-1.0.0.jar
+$env:JAVA_HOME = "D:\DevEnv\jdk-21"
+D:\DevEnv\maven-3.9.16\bin\mvn.cmd clean package
+java -Dfile.encoding=UTF-8 -jar target\campus-dish-backend-1.0.0.jar
 ```
+- 接口：`http://localhost:8080`
+- 在线文档：`http://localhost:8080/doc.html`
+- 系统状态：`GET /api/admin/system/status`（缓存引擎、命中率、对象存储 provider）
 
-启动后：
-
-- 接口地址：`http://localhost:8080`
-- 在线文档（Knife4j）：`http://localhost:8080/doc.html` —— 先调 `/api/auth/login` 拿 token，点右上角 Authorize 粘贴即可调试全部接口
-- 上传图片：`http://localhost:8080/uploads/yyyy/MM/xxx.png`
-
-冒烟测试（脚本会写入测试数据，跑完请重导 `schema.sql` + `data.sql` 恢复）：
-
-```powershell
-pwsh -NoProfile -File D:\Projects\campus-dish\scripts\smoke-test.ps1
-```
-
-最近一次结果：**PASS 115 / FAIL 0**。
-
-## 第三步：启动前端（真实后端联调）
-
-前端工程位于 `D:\VS\XH\campus-food-frontend`（Vue 3 + Vite + Pinia + Element Plus + ECharts），已原地改造为对接真实后端：
-`.env` 中 `VITE_USE_MOCK=false`，`src/api/index.js` 内置 VO → 页面字段适配层，`vite.config.js` 将 `/api`、`/uploads` 代理到 `http://localhost:8080`。
-
+### 3. 启动前端
 ```powershell
 cd D:\VS\XH\campus-food-frontend
-npm run dev          # http://localhost:5173
-# 或 npm run build 产物在 dist/，由 Nginx 托管并把 /api、/uploads 反代到 8080
+npm run dev      # http://localhost:5173
+# 生产构建：npm run build → dist/
 ```
+前端 `.env` 已设置 `VITE_USE_MOCK=false`；`vite.config.js` 将 `/api`、`/uploads` 代理到 `8080`。
 
-三端（学生 / 商家 / 管理员）页面、交互均走真实接口，已用内置浏览器逐页验证无报错。
+## 测试与 CI
 
-### 为对接前端补齐的后端接口（v1.1）
+```powershell
+# 后端单测（16/16 通过）
+cd D:\Projects\campus-dish\backend
+$env:JAVA_HOME = "D:\DevEnv\jdk-21"
+D:\DevEnv\maven-3.9.16\bin\mvn.cmd test
 
-| 接口 | 说明 |
-|---|---|
-| `GET /api/reviews/feed?limit=6` | 公开：全站最新已通过评价（首页「大家都在吃」） |
-| `GET /api/stats/public` | 公开：平台概览（食堂/窗口/菜品/用户/评价数、平均分、好评率） |
-| `review` 表新增 `reply`、`reply_time` 字段 | 商家回复评价（`ReviewVO` 增加 `reply/replyTime/dishImage/dishPrice`） |
-| `PUT /api/merchant/reviews/{id}/reply`、`DELETE .../reply` | 商家回复 / 删除回复（校验菜品归属窗口，仅可回复已通过评价） |
-| `DELETE /api/merchant/dishes/{id}` | 删除菜品（无评价物理删除；有评价自动改为下架保留） |
-| `GET /api/merchant/trend?days=7` | 商家近 N 天评价数与好评率趋势 |
-| `GET /api/admin/stats/canteens` | 管理端各食堂满意度（口味/性价比/卫生/综合分/好评率） |
-| `PUT /api/admin/users/{id}/reset-password` | 管理员重置用户密码为 `123456`（不能重置自己） |
+# 接口回归（后端需已启动；会写入测试数据，演示前建议重导 db/schema.sql + db/data.sql）
+pwsh -NoProfile -File D:\Projects\campus-dish\scripts\run-newman.ps1
+
+# 本地 CI：后端单测+打包 + 前端构建；加 -RunNewman 额外跑接口回归
+pwsh -NoProfile -File D:\Projects\campus-dish\scripts\ci-local.ps1
+```
+最近验证结果：后端单测 16/16 通过；Newman 31 请求 / 60 断言全部通过；前端 `npm run build` 成功；三端页面浏览器联调通过（含推荐点击埋点、工单状态流转、通知已读、AI 助手问答）。
+
+报告位置：`test/reports/newman-report.html`、`.json`、`.xml`；GitHub 每次推送由 `.github/workflows/ci.yml` 自动执行。
 
 ## 演示账号
 
 | 账号 | 密码 | 角色 | 说明 |
 |---|---|---|---|
-| admin | admin123 | 管理员 | 审核、举报、看板 |
-| 20210101 | 123456 | 学生 | 有 11 条评价，可看到个性化推荐（CF + CONTENT） |
-| 20210102 | 123456 | 学生 | 普通学生 |
-| 20210103 | 123456 | 学生 | 普通学生 |
-| merchant01 | 123456 | 商家 | 绑定窗口「川味小炒」（菜品 1–4） |
+| `admin` | `admin123` | 管理员 | 全部权限，审核、工单、RBAC、审计、推荐评估 |
+| `20210101` | `123456` | 学生（张三） | 有个性化推荐与评价数据 |
+| `20210102` | `123456` | 学生（李四） | 普通学生 |
+| `20210103` | `123456` | 学生（王五） | 普通学生 |
+| `merchant01` | `123456` | 商家 | 川味小炒窗口（stall 1） |
+| `canteen01` | `123456` | 食堂负责人 | 第一食堂（canteen 1），仅看本食堂工单 |
 
-> 想看冷启动效果：直接匿名访问 `/api/recommend/home`，或注册一个新学号再调 `/api/recommend/for-you`（评价数 < 3 自动降级为热门推荐）。
+> 推荐冷启动：匿名访问 `/api/recommend/home` 或注册新学号，评价数不足时自动降级为热门/规则推荐。
 
-## 开发路线
+## 文档
 
-- [x] **第 1 步**：项目结构 + 数据库设计与建表 + 接口契约
-- [x] **第 2 步**：后端工程骨架（Spring Boot 3 + MyBatis-Plus + JWT + 统一响应）+ 登录注册
-- [x] **第 3 步**：菜品 / 食堂 / 窗口浏览接口（含 Knife4j 在线文档）
-- [x] **第 4 步**：评价、收藏、文件上传 + 统计字段同步
-- [x] **第 5 步**：管理端审核与看板接口（含商家端）
-- [x] **第 6 步**：推荐模块（内容 + 协同过滤 + 热门兜底 + 可解释理由 + 反馈埋点）
-- [x] **第 7 步**：Vue3 前端页面（已完成，位于 `D:\VS\XH\campus-food-frontend`，原为 Mock 演示）
-- [x] **第 8 步**：前后端联调（前端适配真实接口，三端页面浏览器验证通过）
-- [ ] **第 9 步**：Postman / Newman 接口测试与报告
-- [ ] **第 10 步**：云服务器部署上线
+- [数据库设计](docs/01-数据库设计.md)
+- [接口清单](docs/02-接口清单.md)
+- [后端骨架说明](docs/03-后端骨架说明.md)
+- [企业级能力与上线部署（v1.2）](docs/04-企业级能力与上线部署.md)
 
-## 本地环境
+## Git 仓库
 
-项目根目录为 `D:\Projects\campus-dish`，开发工具统一放在 `D:\DevEnv`。详细路径、启动命令见 `D:\DevEnv\环境说明.md`。
-
-| 工具 | 版本 | 状态 |
-|---|---|---|
-| Node.js / npm | 22.23.2 / 10.9.8 | 已安装 |
-| JDK | OpenJDK 21.0.2 | 已安装（`D:\DevEnv\jdk-21`） |
-| Maven | 3.9.16 | 已安装（`D:\DevEnv\maven-3.9.16`，阿里云镜像） |
-| MySQL | 8.0.28 | 已安装并运行（`D:\DevEnv\mysql-8.0.28`，root/123456） |
-| Git | — | 未安装 |
-
-数据库 `campus_dish` 已完成导入。后端与前端均已完成并通过联调（后端 8080，前端 `npm run dev` 5173）。
+`git@github.com:xh115958/---.git`（`main` 分支）。本项目所有开发、数据库脚本、文档与测试均在仓库内维护；`frontend/` 为前端源码同步副本。

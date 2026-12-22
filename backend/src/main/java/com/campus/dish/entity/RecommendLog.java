@@ -28,5 +28,10 @@ public class RecommendLog {
 
     private String reason;
 
+    /** 曝光是否被点击：1 是 0 否（仅策略曝光行有效，FEEDBACK 行固定为 0） */
+    private Integer clicked;
+
+    private LocalDateTime clickedTime;
+
     private LocalDateTime createTime;
 }

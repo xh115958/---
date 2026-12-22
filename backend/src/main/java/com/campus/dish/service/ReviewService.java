@@ -53,6 +53,8 @@ public class ReviewService {
     private final UserMapper userMapper;
     private final StallMapper stallMapper;
     private final StatsSyncService statsSyncService;
+    private final NotificationService notificationService;
+    private final CacheService cacheService;
 
     /** 评价状态：0 待审核 1 已通过 2 已拒绝 3 已隐藏 */
     public static final int STATUS_PENDING = 0;
@@ -95,6 +97,7 @@ public class ReviewService {
 
         saveImages(review.getId(), req.images());
         statsSyncService.syncUserTaste(loginUser.id());
+        evictStatsCache();
 
         return toVO(reviewMapper.selectById(review.getId()), loginUser.id(), false);
     }
@@ -135,6 +138,7 @@ public class ReviewService {
 
         statsSyncService.syncDishReviewStats(old.getDishId());
         statsSyncService.syncUserTaste(loginUser.id());
+        evictStatsCache();
 
         return toVO(reviewMapper.selectById(id), loginUser.id(), false);
     }
@@ -152,6 +156,7 @@ public class ReviewService {
         reviewMapper.deleteById(id);
         statsSyncService.syncDishReviewStats(old.getDishId());
         statsSyncService.syncUserTaste(loginUser.id());
+        evictStatsCache();
     }
 
     /**
@@ -278,6 +283,10 @@ public class ReviewService {
                 .eq(Review::getId, id)
                 .set(Review::getReply, content)
                 .set(Review::getReplyTime, LocalDateTime.now()));
+        notificationService.push(review.getUserId(), NotificationService.TYPE_MERCHANT_REPLY,
+                "商家回复了你的评价",
+                "商家回复了你对「" + dish.getName() + "」的评价：" + content,
+                "REVIEW", id, "/dish/" + dish.getId());
         return toVO(reviewMapper.selectById(id), null, true);
     }
 
@@ -361,6 +370,7 @@ public class ReviewService {
                 .eq(Review::getId, id)
                 .set(Review::getAuditRemark, req.auditRemark()));
         statsSyncService.syncDishReviewStats(old.getDishId());
+        evictStatsCache();
     }
 
     /**
@@ -392,6 +402,12 @@ public class ReviewService {
                 .set(Review::getAuditRemark, remark)
                 .set(Review::getAuditTime, LocalDateTime.now()));
         statsSyncService.syncDishReviewStats(review.getDishId());
+        evictStatsCache();
+    }
+
+    private void evictStatsCache() {
+        cacheService.evict("stats:public");
+        cacheService.evictPrefix("recommend:similar:");
     }
 
     public ReviewVO toVO(Review review, Long viewerId, boolean revealAnonymous) {

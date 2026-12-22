@@ -24,6 +24,9 @@ pnpm-debug.log*
 backend/uploads/
 uploads/
 
+# 测试运行产物（本地生成，不在仓库中保存）
+test/reports/
+
 # 系统文件
 .DS_Store
 Thumbs.db

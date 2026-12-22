@@ -37,10 +37,10 @@ const CANTEEN_STYLES = [
   { accent: '#6B7FA3', soft: '#EEF1F7' }
 ]
 
-const AVATAR_COLORS = { student: '#F05423', merchant: '#4F7A5B', admin: '#1F1A14' }
-const ROLE_LOWER = { STUDENT: 'student', MERCHANT: 'merchant', ADMIN: 'admin' }
-const ROLE_TEXT = { STUDENT: '学生', MERCHANT: '商家', ADMIN: '管理员' }
-const ROLE_NAME = { student: '学生', merchant: '商家', admin: '管理员' }
+const AVATAR_COLORS = { student: '#F05423', merchant: '#4F7A5B', admin: '#1F1A14', manager: '#6B7FA3' }
+const ROLE_LOWER = { STUDENT: 'student', MERCHANT: 'merchant', ADMIN: 'admin', CANTEEN_MANAGER: 'manager' }
+const ROLE_TEXT = { STUDENT: '学生', MERCHANT: '商家', ADMIN: '管理员', CANTEEN_MANAGER: '食堂负责人' }
+const ROLE_NAME = { student: '学生', merchant: '商家', admin: '管理员', manager: '食堂负责人' }
 const STATUS_MAP = { 0: 'pending', 1: 'approved', 2: 'rejected', 3: 'hidden' }
 const SORT_MAP = {
   recommend: 'score',
@@ -152,9 +152,22 @@ function mapUser(u) {
     account: u.username,
     role,
     avatar: u.avatar || AVATAR_COLORS[role] || '#F05423',
-    level: role === 'student' ? '校园食客' : role === 'merchant' ? '商家账号' : '管理员',
+    level:
+      role === 'student'
+        ? '校园食客'
+        : role === 'merchant'
+          ? '商家账号'
+          : role === 'manager'
+            ? '食堂负责人'
+            : '管理员',
     college:
-      role === 'student' ? '在校学生' : role === 'merchant' ? '校园食堂 · 商家后台' : '后勤饮食服务中心',
+      role === 'student'
+        ? '在校学生'
+        : role === 'merchant'
+          ? '校园食堂 · 商家后台'
+          : role === 'manager'
+            ? '校园食堂 · 食堂负责人'
+            : '后勤饮食服务中心',
     points: 0
   }
 }
@@ -354,6 +367,7 @@ const real = {
       : (home?.highScore || []).map((d) => ({ dish: d, reason: '综合评分与口碑推荐' }))
     const guess = rawForYou.map((it) => ({
       ...toDish(it.dish),
+      strategy: it.strategy || '',
       reason: it.reason || '结合评分与热度为你推荐'
     }))
     const hotRaw = home?.hot?.length ? home.hot : home?.highScore || []
@@ -825,6 +839,90 @@ const real = {
     await ensureLookups()
     const res = await API.get('/admin/dishes', { page: 1, size: 100 })
     return (res?.records || []).map(toDish)
+  },
+
+  /* ----------------------------- 消息通知中心 ----------------------------- */
+  async getNotifications(params = {}) {
+    return API.get('/notifications', params)
+  },
+  async getUnreadNotificationCount() {
+    const res = await API.get('/notifications/unread-count', undefined, { silent: true })
+    return toNum(res?.count)
+  },
+  async readNotification(id) {
+    await API.put(`/notifications/${id}/read`)
+    return true
+  },
+  async readAllNotifications() {
+    const res = await API.put('/notifications/read-all')
+    return toNum(res?.updated)
+  },
+
+  /* ----------------------------- 食安整改工单 ----------------------------- */
+  async getWorkOrders(params = {}) {
+    return API.get('/workorders', params)
+  },
+  async getWorkOrderStats() {
+    return API.get('/workorders/stats')
+  },
+  async getWorkOrderDetail(id) {
+    return API.get(`/workorders/${id}`)
+  },
+  async createWorkOrder(data) {
+    return API.post('/workorders', data)
+  },
+  async startWorkOrder(id, remark = '') {
+    return API.post(`/workorders/${id}/start`, { remark })
+  },
+  async rectifyWorkOrder(id, measure) {
+    return API.post(`/workorders/${id}/rectify`, { measure })
+  },
+  async confirmWorkOrder(id, accepted, remark = '') {
+    return API.post(`/workorders/${id}/confirm`, { accepted, remark })
+  },
+  async closeWorkOrder(id, remark = '') {
+    return API.post(`/workorders/${id}/close`, { remark })
+  },
+  async scanOverdueWorkOrders() {
+    return API.post('/workorders/scan-timeout')
+  },
+
+  /* ----------------------------- RBAC 与审计 ----------------------------- */
+  async getRbacRoles() {
+    return API.get('/admin/rbac/roles')
+  },
+  async getRbacPermissions() {
+    return API.get('/admin/rbac/permissions')
+  },
+  async updateRolePermissions(code, permissionCodes) {
+    await API.put(`/admin/rbac/roles/${code}/permissions`, { permissionCodes })
+    return true
+  },
+  async updateRole(code, data) {
+    await API.put(`/admin/rbac/roles/${code}`, data)
+    return true
+  },
+  async getAuditLogs(params = {}) {
+    return API.get('/admin/audit-logs', params)
+  },
+
+  /* --------------------------- 推荐评估与系统状态 --------------------------- */
+  async getRecommendAnalytics(days = 7) {
+    return API.get('/admin/stats/recommend', { days })
+  },
+  async getSystemStatus() {
+    return API.get('/admin/system/status')
+  },
+
+  /* ----------------------------- AI 智能助手预留 ----------------------------- */
+  async getAiStatus() {
+    return API.get('/ai/status', undefined, { silent: true })
+  },
+  async aiChat(data) {
+    return API.post('/ai/chat', data)
+  },
+  async getAiHistory(sessionId) {
+    return API.get('/ai/history', sessionId ? { sessionId } : undefined)
   }
 }
 
@@ -899,3 +997,41 @@ export const getUsers = pick('getUsers')
 export const toggleUserStatus = pick('toggleUserStatus')
 export const resetUserPassword = pick('resetUserPassword')
 export const getAllDishesForAdmin = pick('getAllDishesForAdmin')
+
+/* 消息通知中心 */
+export const getNotifications = pick('getNotifications')
+export const getUnreadNotificationCount = pick('getUnreadNotificationCount')
+export const readNotification = pick('readNotification')
+export const readAllNotifications = pick('readAllNotifications')
+
+/* 食安整改工单 */
+export const getWorkOrders = pick('getWorkOrders')
+export const getWorkOrderStats = pick('getWorkOrderStats')
+export const getWorkOrderDetail = pick('getWorkOrderDetail')
+export const createWorkOrder = pick('createWorkOrder')
+export const startWorkOrder = pick('startWorkOrder')
+export const rectifyWorkOrder = pick('rectifyWorkOrder')
+export const confirmWorkOrder = pick('confirmWorkOrder')
+export const closeWorkOrder = pick('closeWorkOrder')
+export const scanOverdueWorkOrders = pick('scanOverdueWorkOrders')
+
+/* RBAC 与审计 */
+export const getRbacRoles = pick('getRbacRoles')
+export const getRbacPermissions = pick('getRbacPermissions')
+export const updateRolePermissions = pick('updateRolePermissions')
+export const updateRole = pick('updateRole')
+export const getAuditLogs = pick('getAuditLogs')
+
+/* 推荐评估与系统状态 */
+export const getRecommendAnalytics = pick('getRecommendAnalytics')
+export const getSystemStatus = pick('getSystemStatus')
+
+/* AI 助手预留 */
+export const getAiStatus = pick('getAiStatus')
+export const aiChat = pick('aiChat')
+export const getAiHistory = pick('getAiHistory')
+
+/* 推荐点击埋点（失败静默，不阻塞页面跳转，仅登录用户调用） */
+export function trackRecommendClick(dishId, strategy) {
+  return API.post('/recommend/feedback', { dishId, action: 'CLICK', strategy }, { silent: true }).catch(() => null)
+}

@@ -107,7 +107,7 @@
       </div>
 
       <div v-else class="grid">
-        <DishCard v-for="d in home.guess" :key="d.id" :dish="d" :reason="d.reason" />
+        <DishCard v-for="d in home.guess" :key="d.id" :dish="d" :reason="d.reason" :strategy="d.strategy" />
       </div>
     </section>
 

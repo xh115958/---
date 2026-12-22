@@ -55,14 +55,18 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useFavoriteStore } from '@/stores/favorite'
+import { useUserStore } from '@/stores/user'
+import { trackRecommendClick } from '@/api'
 
 const props = defineProps({
   dish: { type: Object, required: true },
-  reason: { type: String, default: '' }
+  reason: { type: String, default: '' },
+  strategy: { type: String, default: '' }
 })
 
 const router = useRouter()
 const favorite = useFavoriteStore()
+const user = useUserStore()
 
 // 收藏状态以 store 为准（加载完成后），避免取消收藏后接口里的旧字段把状态顶回去
 const isFav = computed(() =>
@@ -84,6 +88,10 @@ function tagClass(tag) {
 }
 
 function open() {
+  // 推荐卡片点击埋点：仅登录用户、且带有推荐策略时上报，失败静默不阻塞跳转
+  if (props.strategy && user.isLogin) {
+    trackRecommendClick(props.dish.id, props.strategy)
+  }
   router.push(`/dish/${props.dish.id}`)
 }
 

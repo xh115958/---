@@ -5,7 +5,7 @@
         <span class="mark">食</span>
         <span class="aside__brand-text">
           <b>食光</b>
-          <em>{{ isAdmin ? '管理后台' : '商家后台' }}</em>
+          <em>{{ consoleTitle }}</em>
         </span>
       </router-link>
 
@@ -36,7 +36,7 @@
           <span class="aside__avatar" :style="{ background: user.info?.avatar || '#F05423' }">{{ user.initials }}</span>
           <span class="aside__user-meta">
             <b>{{ user.displayName }}</b>
-            <i>{{ isAdmin ? '管理员' : '商家账号' }}</i>
+            <i>{{ roleTitle }}</i>
           </span>
           <button class="aside__logout" title="退出登录" @click="logout">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -54,6 +54,12 @@
           <p>{{ subtitle }}</p>
         </div>
         <div class="topbar__right">
+          <router-link to="/notifications" class="topbar__bell" title="消息中心">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M13.7 20a2 2 0 0 1-3.4 0" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span v-if="notice.unread" class="topbar__dot">{{ notice.unread > 99 ? '99+' : notice.unread }}</span>
+          </router-link>
           <span class="topbar__date">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8">
               <rect x="4" y="5" width="16" height="16" rx="3" />
@@ -76,38 +82,68 @@
         </router-view>
       </div>
     </div>
+    <AiAssistant />
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
+import { useNotificationStore } from '@/stores/notification'
+import AiAssistant from '@/components/AiAssistant.vue'
 
 const route = useRoute()
 const router = useRouter()
 const user = useUserStore()
+const notice = useNotificationStore()
 
 const isAdmin = computed(() => route.meta.console === 'admin')
+const isManager = computed(() => route.meta.console === 'manager')
 
-const menu = computed(() =>
-  isAdmin.value
-    ? [
-        { to: '/admin/dashboard', label: '数据看板', icon: 'M4 20V10m6 10V4m6 16v-7' },
-        { to: '/admin/audit', label: '评价审核', icon: 'M4 12l5 5L20 6' },
-        { to: '/admin/users', label: '用户管理', icon: 'M16 20a4 4 0 0 0-8 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 20a3 3 0 0 0-2-2.8' }
-      ]
-    : [
-        { to: '/merchant/dashboard', label: '经营概览', icon: 'M4 20V6a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Zm4-4h8M8 12h8' },
-        { to: '/merchant/dishes', label: '菜品管理', icon: 'M4 11h16a8 8 0 0 1-8 8 8 8 0 0 1-8-8Zm4-7v4m8-4v4' },
-        { to: '/merchant/reviews', label: '评价与回复', icon: 'M20 15a3 3 0 0 1-3 3H8l-4 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v9Z' }
-      ]
-)
+const consoleTitle = computed(() => {
+  if (isAdmin.value) return '管理后台'
+  if (isManager.value) return '食堂后台'
+  return '商家后台'
+})
 
-const subtitle = computed(() =>
-  isAdmin.value ? '全校食堂运营数据与内容治理' : user.info?.college || '商家后台'
-)
+const roleTitle = computed(() => {
+  if (user.isAdmin) return '管理员'
+  if (user.isManager) return '食堂负责人'
+  return '商家账号'
+})
+
+const menu = computed(() => {
+  if (isAdmin.value) {
+    return [
+      { to: '/admin/dashboard', label: '数据看板', icon: 'M4 20V10m6 10V4m6 16v-7' },
+      { to: '/admin/audit', label: '评价审核', icon: 'M4 12l5 5L20 6' },
+      { to: '/admin/users', label: '用户管理', icon: 'M16 20a4 4 0 0 0-8 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 20a3 3 0 0 0-2-2.8' },
+      { to: '/admin/workorders', label: '整改工单', icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M8 12h8M8 16h5' },
+      { to: '/admin/recommend', label: '推荐评估', icon: 'M4 17l5-6 4 3 6-8M4 20h16' },
+      { to: '/admin/rbac', label: '角色权限', icon: 'M12 3l7 4v5c0 4.4-3 8-7 9-4-1-7-4.6-7-9V7l7-4Zm-2 9 1.5 1.5L14.5 10' },
+      { to: '/admin/audit-logs', label: '操作审计', icon: 'M12 8v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Z' }
+    ]
+  }
+  if (isManager.value) {
+    return [
+      { to: '/manager/workorders', label: '食堂工单', icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M8 12h8M8 16h5' }
+    ]
+  }
+  return [
+    { to: '/merchant/dashboard', label: '经营概览', icon: 'M4 20V6a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Zm4-4h8M8 12h8' },
+    { to: '/merchant/dishes', label: '菜品管理', icon: 'M4 11h16a8 8 0 0 1-8 8 8 8 0 0 1-8-8Zm4-7v4m8-4v4' },
+    { to: '/merchant/reviews', label: '评价与回复', icon: 'M20 15a3 3 0 0 1-3 3H8l-4 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v9Z' },
+    { to: '/merchant/workorders', label: '整改工单', icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M8 12h8M8 16h5' }
+  ]
+})
+
+const subtitle = computed(() => {
+  if (isAdmin.value) return '全校食堂运营数据、食安工单与权限治理'
+  if (isManager.value) return user.info?.nickname ? `${user.info.nickname} · 数据权限仅限所属食堂` : '食堂后台'
+  return user.info?.college || '商家后台'
+})
 
 const WEEK_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const todayText = computed(() => {
@@ -118,9 +154,21 @@ const todayText = computed(() => {
 
 function logout() {
   user.logout()
+  notice.reset()
   ElMessage.success('已退出登录')
   router.push('/login')
 }
+
+onMounted(() => {
+  if (user.isLogin) notice.load()
+})
+
+watch(
+  () => route.fullPath,
+  () => {
+    if (user.isLogin) notice.load()
+  }
+)
 </script>
 
 <style scoped>
@@ -325,6 +373,42 @@ function logout() {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.topbar__bell {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  transition: all 0.18s ease;
+}
+
+.topbar__bell:hover {
+  color: var(--brand);
+  border-color: var(--brand-soft-2);
+  background: var(--brand-soft);
+}
+
+.topbar__dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  border: 2px solid #f7f2ea;
 }
 
 .topbar__date,

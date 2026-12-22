@@ -19,7 +19,8 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 -- -------------------------------------------------------------
 -- 1. 用户表
--- 角色：STUDENT 学生 / MERCHANT 商家 / ADMIN 管理员
+-- 角色：STUDENT 学生 / MERCHANT 商家 / ADMIN 管理员 / CANTEEN_MANAGER 食堂负责人
+-- canteen_id 用于 CANTEEN_MANAGER 的数据权限（仅能管理所属食堂）
 -- -------------------------------------------------------------
 DROP TABLE IF EXISTS `user`;
 CREATE TABLE `user` (
@@ -29,13 +30,15 @@ CREATE TABLE `user` (
   `nickname`    VARCHAR(50)     NOT NULL                COMMENT '昵称',
   `avatar`      VARCHAR(255)    DEFAULT NULL            COMMENT '头像地址',
   `phone`       VARCHAR(20)     DEFAULT NULL            COMMENT '手机号',
-  `role`        VARCHAR(20)     NOT NULL DEFAULT 'STUDENT' COMMENT '角色：STUDENT/MERCHANT/ADMIN',
+  `role`        VARCHAR(20)     NOT NULL DEFAULT 'STUDENT' COMMENT '角色：STUDENT/MERCHANT/ADMIN/CANTEEN_MANAGER',
+  `canteen_id`  BIGINT UNSIGNED DEFAULT NULL            COMMENT '所属食堂ID（CANTEEN_MANAGER 数据权限范围）',
   `status`      TINYINT         NOT NULL DEFAULT 1      COMMENT '状态：1正常 0禁用',
   `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_username` (`username`),
-  KEY `idx_role_status` (`role`, `status`)
+  KEY `idx_role_status` (`role`, `status`),
+  KEY `idx_canteen` (`canteen_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '用户表';
 
 -- -------------------------------------------------------------
@@ -255,20 +258,25 @@ CREATE TABLE `user_taste` (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '用户口味画像表';
 
 -- -------------------------------------------------------------
--- 13. 推荐记录表（记录每次推荐的策略与理由，用于效果统计与答辩展示）
+-- 13. 推荐记录表（曝光与反馈埋点，用于策略命中率、CTR 评估看板）
+-- 曝光：strategy = CONTENT/CF/HOT/RULE；反馈：strategy = FEEDBACK
+-- 点击推荐卡片时会把对应曝光行的 clicked 置 1，同时写入一条 FEEDBACK 记录
 -- -------------------------------------------------------------
 DROP TABLE IF EXISTS `recommend_log`;
 CREATE TABLE `recommend_log` (
-  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `user_id`    BIGINT UNSIGNED NOT NULL             COMMENT '被推荐用户ID',
-  `dish_id`    BIGINT UNSIGNED NOT NULL             COMMENT '推荐菜品ID',
-  `strategy`   VARCHAR(20)     NOT NULL             COMMENT '策略：CONTENT/CF/HOT/RULE',
-  `score`      DOUBLE          NOT NULL DEFAULT 0   COMMENT '推荐得分',
-  `reason`     VARCHAR(200)    DEFAULT NULL         COMMENT '推荐理由（展示给用户）',
-  `create_time` DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id`      BIGINT UNSIGNED NOT NULL             COMMENT '被推荐用户ID',
+  `dish_id`      BIGINT UNSIGNED NOT NULL             COMMENT '推荐菜品ID',
+  `strategy`     VARCHAR(20)     NOT NULL             COMMENT '策略：CONTENT/CF/HOT/RULE；反馈：FEEDBACK',
+  `score`        DOUBLE          NOT NULL DEFAULT 0   COMMENT '推荐得分',
+  `reason`       VARCHAR(200)    DEFAULT NULL         COMMENT '推荐理由（展示给用户）',
+  `clicked`      TINYINT         NOT NULL DEFAULT 0   COMMENT '该次曝光是否产生点击：1是 0否',
+  `clicked_time` DATETIME        DEFAULT NULL         COMMENT '点击时间',
+  `create_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_user_time` (`user_id`, `create_time`),
-  KEY `idx_dish` (`dish_id`)
+  KEY `idx_dish` (`dish_id`),
+  KEY `idx_strategy_time` (`strategy`, `create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '推荐记录表';
 
 -- -------------------------------------------------------------
@@ -289,22 +297,203 @@ CREATE TABLE `notice` (
   KEY `idx_type_status_sort` (`type`, `status`, `sort`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '公告与轮播图表';
 
+-- -------------------------------------------------------------
+-- 15. 系统角色表（RBAC：角色 + 数据权限范围）
+-- data_scope：ALL 全部 / CANTEEN 本食堂 / STALL 本窗口 / SELF 仅本人
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `sys_role`;
+CREATE TABLE `sys_role` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `code`        VARCHAR(30)     NOT NULL                COMMENT '角色编码，与 user.role 对应',
+  `name`        VARCHAR(50)     NOT NULL                COMMENT '角色名称',
+  `description` VARCHAR(200)    DEFAULT NULL            COMMENT '角色说明',
+  `data_scope`  VARCHAR(20)     NOT NULL DEFAULT 'SELF' COMMENT '数据权限：ALL/CANTEEN/STALL/SELF',
+  `builtin`     TINYINT         NOT NULL DEFAULT 1      COMMENT '是否内置角色：1是 0否',
+  `status`      TINYINT         NOT NULL DEFAULT 1      COMMENT '状态：1启用 0停用',
+  `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_code` (`code`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '系统角色表';
+
+-- -------------------------------------------------------------
+-- 16. 权限点表
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `sys_permission`;
+CREATE TABLE `sys_permission` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `code`        VARCHAR(60)     NOT NULL                COMMENT '权限编码，如 review:audit',
+  `name`        VARCHAR(50)     NOT NULL                COMMENT '权限名称',
+  `module`      VARCHAR(30)     NOT NULL                COMMENT '所属模块',
+  `description` VARCHAR(200)    DEFAULT NULL            COMMENT '说明',
+  `sort`        INT             NOT NULL DEFAULT 0      COMMENT '排序值',
+  `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_code` (`code`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '权限点表';
+
+-- -------------------------------------------------------------
+-- 17. 角色-权限关联表
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `sys_role_permission`;
+CREATE TABLE `sys_role_permission` (
+  `role_id`       BIGINT UNSIGNED NOT NULL COMMENT '角色ID',
+  `permission_id` BIGINT UNSIGNED NOT NULL COMMENT '权限ID',
+  `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`role_id`, `permission_id`),
+  KEY `idx_permission` (`permission_id`),
+  CONSTRAINT `fk_rp_role` FOREIGN KEY (`role_id`) REFERENCES `sys_role` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_rp_permission` FOREIGN KEY (`permission_id`) REFERENCES `sys_permission` (`id`) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '角色权限关联表';
+
+-- -------------------------------------------------------------
+-- 18. 操作审计日志表（只追加，不提供修改/删除接口）
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `sys_audit_log`;
+CREATE TABLE `sys_audit_log` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id`     BIGINT UNSIGNED DEFAULT NULL            COMMENT '操作人ID（匿名请求为空）',
+  `username`    VARCHAR(50)     DEFAULT NULL            COMMENT '操作人账号',
+  `nickname`    VARCHAR(50)     DEFAULT NULL            COMMENT '操作人昵称',
+  `role`        VARCHAR(30)     DEFAULT NULL            COMMENT '操作时角色',
+  `module`      VARCHAR(30)     NOT NULL                COMMENT '业务模块',
+  `action`      VARCHAR(50)     NOT NULL                COMMENT '操作动作',
+  `method`      VARCHAR(10)     NOT NULL                COMMENT 'HTTP 方法',
+  `path`        VARCHAR(255)    NOT NULL                COMMENT '请求路径',
+  `target_type` VARCHAR(30)     DEFAULT NULL            COMMENT '操作对象类型',
+  `target_id`   VARCHAR(50)     DEFAULT NULL            COMMENT '操作对象ID',
+  `detail`      VARCHAR(500)    DEFAULT NULL            COMMENT '操作摘要（不含敏感信息）',
+  `ip`          VARCHAR(50)     DEFAULT NULL            COMMENT '客户端IP',
+  `status`      TINYINT         NOT NULL DEFAULT 1      COMMENT '结果：1成功 0失败',
+  `error_msg`   VARCHAR(255)    DEFAULT NULL            COMMENT '异常信息',
+  `duration_ms` INT             NOT NULL DEFAULT 0      COMMENT '耗时（毫秒）',
+  `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_time` (`create_time`),
+  KEY `idx_user` (`user_id`),
+  KEY `idx_module_time` (`module`, `create_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '操作审计日志表';
+
+-- -------------------------------------------------------------
+-- 19. 消息通知中心表
+-- type：SYSTEM / REVIEW_AUDIT / MERCHANT_REPLY / REPORT / WORK_ORDER / RESERVATION
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `notification`;
+CREATE TABLE `notification` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id`     BIGINT UNSIGNED NOT NULL                COMMENT '接收用户ID',
+  `type`        VARCHAR(30)     NOT NULL DEFAULT 'SYSTEM' COMMENT '通知类型',
+  `title`       VARCHAR(100)    NOT NULL                COMMENT '标题',
+  `content`     VARCHAR(500)    DEFAULT NULL            COMMENT '正文',
+  `biz_type`    VARCHAR(30)     DEFAULT NULL            COMMENT '业务类型',
+  `biz_id`      BIGINT UNSIGNED DEFAULT NULL            COMMENT '业务ID',
+  `link`        VARCHAR(255)    DEFAULT NULL            COMMENT '点击跳转路径',
+  `is_read`     TINYINT         NOT NULL DEFAULT 0      COMMENT '是否已读：1是 0否',
+  `read_time`   DATETIME        DEFAULT NULL            COMMENT '阅读时间',
+  `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_user_read_time` (`user_id`, `is_read`, `create_time`),
+  KEY `idx_biz` (`biz_type`, `biz_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '消息通知表';
+
+-- -------------------------------------------------------------
+-- 20. 食安 / 整改工单表
+-- 状态机：PENDING → PROCESSING → RECTIFIED → CONFIRMED → CLOSED
+--          RECTIFIED 验收不通过可回退 PROCESSING
+-- source：REVIEW 评价自动触发 / REPORT 举报触发 / MANUAL 人工创建
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `work_order`;
+CREATE TABLE `work_order` (
+  `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_no`      VARCHAR(40)     NOT NULL                COMMENT '工单编号',
+  `title`         VARCHAR(120)    NOT NULL                COMMENT '工单标题',
+  `type`          VARCHAR(20)     NOT NULL DEFAULT 'RECTIFY' COMMENT '类型：FOOD_SAFETY/HYGIENE/QUALITY/SERVICE/RECTIFY',
+  `source`        VARCHAR(20)     NOT NULL DEFAULT 'MANUAL' COMMENT '来源：REVIEW/REPORT/MANUAL',
+  `source_id`     BIGINT UNSIGNED DEFAULT NULL            COMMENT '来源业务ID（评价ID等）',
+  `canteen_id`    BIGINT UNSIGNED NOT NULL                COMMENT '所属食堂ID（数据权限过滤）',
+  `stall_id`      BIGINT UNSIGNED DEFAULT NULL            COMMENT '所属窗口ID',
+  `dish_id`       BIGINT UNSIGNED DEFAULT NULL            COMMENT '涉及菜品ID',
+  `description`   VARCHAR(1000)   NOT NULL                COMMENT '问题描述',
+  `severity`      VARCHAR(20)     NOT NULL DEFAULT 'MEDIUM' COMMENT '严重程度：LOW/MEDIUM/HIGH/CRITICAL',
+  `status`        VARCHAR(20)     NOT NULL DEFAULT 'PENDING' COMMENT '状态：PENDING/PROCESSING/RECTIFIED/CONFIRMED/CLOSED',
+  `assignee_id`   BIGINT UNSIGNED DEFAULT NULL            COMMENT '指派处理人ID',
+  `handler_id`    BIGINT UNSIGNED DEFAULT NULL            COMMENT '实际处理人ID',
+  `deadline`      DATETIME        NOT NULL                COMMENT '整改截止时间',
+  `measure`       VARCHAR(1000)   DEFAULT NULL            COMMENT '整改措施',
+  `result_remark` VARCHAR(500)    DEFAULT NULL            COMMENT '验收/关闭备注',
+  `escalate_level` INT            NOT NULL DEFAULT 0      COMMENT '超时升级次数',
+  `escalated`     TINYINT         NOT NULL DEFAULT 0      COMMENT '当前是否超时升级：1是 0否',
+  `created_by`    BIGINT UNSIGNED DEFAULT NULL            COMMENT '创建人ID（系统自动创建为空）',
+  `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `handled_at`    DATETIME        DEFAULT NULL            COMMENT '开始处理时间',
+  `closed_at`     DATETIME        DEFAULT NULL            COMMENT '关闭时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_no` (`order_no`),
+  UNIQUE KEY `uk_source` (`source`, `source_id`),
+  KEY `idx_canteen_status` (`canteen_id`, `status`),
+  KEY `idx_stall_status` (`stall_id`, `status`),
+  KEY `idx_deadline` (`deadline`, `status`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '食安整改工单表';
+
+-- -------------------------------------------------------------
+-- 21. 工单流转日志表（状态机每次迁移都留痕）
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `work_order_log`;
+CREATE TABLE `work_order_log` (
+  `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `work_order_id` BIGINT UNSIGNED NOT NULL                COMMENT '工单ID',
+  `action`        VARCHAR(30)     NOT NULL                COMMENT '动作：CREATE/START/RECTIFY/REJECT/CONFIRM/CLOSE/ESCALATE',
+  `from_status`   VARCHAR(20)     DEFAULT NULL            COMMENT '原状态',
+  `to_status`     VARCHAR(20)     DEFAULT NULL            COMMENT '新状态',
+  `operator_id`   BIGINT UNSIGNED DEFAULT NULL            COMMENT '操作人ID（系统为空）',
+  `operator_name` VARCHAR(50)     DEFAULT NULL            COMMENT '操作人名称',
+  `remark`        VARCHAR(500)    DEFAULT NULL            COMMENT '操作备注',
+  `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_order_time` (`work_order_id`, `create_time`),
+  CONSTRAINT `fk_wo_log_order` FOREIGN KEY (`work_order_id`) REFERENCES `work_order` (`id`) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工单流转日志表';
+
+-- -------------------------------------------------------------
+-- 22. AI 智能问答助手会话记录（预留：当前为 Mock Provider，后续可接大模型）
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `ai_chat_message`;
+CREATE TABLE `ai_chat_message` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id`     BIGINT UNSIGNED NOT NULL                COMMENT '提问用户ID',
+  `session_id`  VARCHAR(50)     NOT NULL                COMMENT '会话ID',
+  `role`        VARCHAR(20)     NOT NULL                COMMENT '角色：USER/ASSISTANT/SYSTEM',
+  `content`     VARCHAR(2000)   NOT NULL                COMMENT '消息内容',
+  `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_user_session_time` (`user_id`, `session_id`, `create_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'AI 助手会话消息表';
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- =============================================================
 -- 表清单速查
---  user           用户（学生/商家/管理员）
---  canteen        食堂
---  stall          窗口（档口）
---  tag            标签
---  dish           菜品
---  dish_tag       菜品-标签关联
---  review         评价
---  review_image   评价图片
---  review_like    评价点赞
---  favorite       菜品收藏
---  report         举报
---  user_taste     用户口味画像
---  recommend_log  推荐记录
---  notice         公告/轮播
+--  user                用户（学生/商家/管理员/食堂负责人）
+--  canteen             食堂
+--  stall               窗口（档口）
+--  tag                 标签
+--  dish                菜品
+--  dish_tag            菜品-标签关联
+--  review              评价
+--  review_image        评价图片
+--  review_like         评价点赞
+--  favorite            菜品收藏
+--  report              举报
+--  user_taste          用户口味画像
+--  recommend_log       推荐曝光/反馈埋点
+--  notice              公告/轮播
+--  sys_role            系统角色（RBAC + 数据权限范围）
+--  sys_permission      权限点
+--  sys_role_permission 角色权限关联
+--  sys_audit_log       操作审计日志
+--  notification        消息通知
+--  work_order          食安/整改工单
+--  work_order_log      工单流转日志
+--  ai_chat_message     AI 助手会话消息（预留）
 -- =============================================================

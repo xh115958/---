@@ -22,6 +22,12 @@ const routes = [
         name: 'me',
         component: () => import('@/views/Profile.vue'),
         meta: { title: '个人中心', requiresAuth: true }
+      },
+      {
+        path: 'notifications',
+        name: 'notifications',
+        component: () => import('@/views/Notifications.vue'),
+        meta: { title: '消息中心', requiresAuth: true }
       }
     ]
   },
@@ -54,6 +60,26 @@ const routes = [
         name: 'merchant-reviews',
         component: () => import('@/views/merchant/Reviews.vue'),
         meta: { title: '评价与回复', console: 'merchant' }
+      },
+      {
+        path: 'workorders',
+        name: 'merchant-workorders',
+        component: () => import('@/views/console/WorkOrders.vue'),
+        meta: { title: '整改工单', console: 'merchant' }
+      }
+    ]
+  },
+  {
+    path: '/manager',
+    component: ConsoleLayout,
+    redirect: '/manager/workorders',
+    meta: { requiresAuth: true, role: 'manager' },
+    children: [
+      {
+        path: 'workorders',
+        name: 'manager-workorders',
+        component: () => import('@/views/console/WorkOrders.vue'),
+        meta: { title: '食堂整改工单', console: 'manager' }
       }
     ]
   },
@@ -80,6 +106,30 @@ const routes = [
         name: 'admin-users',
         component: () => import('@/views/admin/Users.vue'),
         meta: { title: '用户管理', console: 'admin' }
+      },
+      {
+        path: 'workorders',
+        name: 'admin-workorders',
+        component: () => import('@/views/console/WorkOrders.vue'),
+        meta: { title: '食安整改工单', console: 'admin' }
+      },
+      {
+        path: 'recommend',
+        name: 'admin-recommend',
+        component: () => import('@/views/admin/Recommend.vue'),
+        meta: { title: '推荐效果评估', console: 'admin' }
+      },
+      {
+        path: 'rbac',
+        name: 'admin-rbac',
+        component: () => import('@/views/admin/Rbac.vue'),
+        meta: { title: '角色权限管理', console: 'admin' }
+      },
+      {
+        path: 'audit-logs',
+        name: 'admin-audit-logs',
+        component: () => import('@/views/admin/AuditLogs.vue'),
+        meta: { title: '操作审计日志', console: 'admin' }
       }
     ]
   },

@@ -1,5 +1,6 @@
 package com.campus.dish.config;
 
+import com.campus.dish.security.AuditLogInterceptor;
 import com.campus.dish.security.JwtInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +18,7 @@ import java.nio.file.Paths;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final JwtInterceptor jwtInterceptor;
+    private final AuditLogInterceptor auditLogInterceptor;
 
     @Value("${app.upload.path}")
     private String uploadPath;
@@ -32,6 +34,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/login",
                         "/api/auth/register"
                 );
+        // 审计拦截器在 JwtInterceptor 之后注册：afterCompletion 先执行，可读取 UserContext
+        registry.addInterceptor(auditLogInterceptor)
+                .addPathPatterns("/api/**");
     }
 
     /**

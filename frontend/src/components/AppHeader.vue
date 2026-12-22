@@ -37,6 +37,13 @@
           <span v-if="favorite.count" class="badge">{{ favorite.count }}</span>
         </router-link>
 
+        <router-link v-if="user.isLogin" to="/notifications" class="action-btn" title="消息中心">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M13.7 20a2 2 0 0 1-3.4 0" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span v-if="notice.unread" class="badge">{{ notice.unread > 99 ? '99+' : notice.unread }}</span>
+        </router-link>
+
         <el-dropdown v-if="user.isLogin" trigger="click" @command="handleCommand">
           <div class="account">
             <span class="avatar" :style="{ background: user.info?.avatar || '#F05423' }">{{ user.initials }}</span>
@@ -51,7 +58,9 @@
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="me">个人中心</el-dropdown-item>
+              <el-dropdown-item command="notifications">消息中心</el-dropdown-item>
               <el-dropdown-item v-if="user.isMerchant" command="merchant">商家后台</el-dropdown-item>
+              <el-dropdown-item v-if="user.isManager" command="manager">食堂后台</el-dropdown-item>
               <el-dropdown-item v-if="user.isAdmin" command="admin">管理后台</el-dropdown-item>
               <el-dropdown-item divided command="logout">退出登录</el-dropdown-item>
             </el-dropdown-menu>
@@ -65,14 +74,16 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { useFavoriteStore } from '@/stores/favorite'
+import { useNotificationStore } from '@/stores/notification'
 
 const user = useUserStore()
 const favorite = useFavoriteStore()
+const notice = useNotificationStore()
 const router = useRouter()
 const route = useRoute()
 
@@ -86,12 +97,14 @@ const navList = computed(() => {
     { label: '个人中心', to: '/me' }
   ]
   if (user.isMerchant) base.push({ label: '商家后台', to: '/merchant/dashboard' })
+  if (user.isManager) base.push({ label: '食堂后台', to: '/manager/workorders' })
   if (user.isAdmin) base.push({ label: '管理后台', to: '/admin/dashboard' })
   return base
 })
 
 const roleLabel = computed(() => {
   if (user.isMerchant) return '商家账号'
+  if (user.isManager) return '食堂负责人'
   if (user.isAdmin) return '管理员'
   return user.info?.level || '学生'
 })
@@ -107,19 +120,30 @@ function handleSearch() {
 function handleCommand(cmd) {
   if (cmd === 'logout') {
     user.logout()
+    notice.reset()
     ElMessage.success('已退出登录')
     router.push('/')
     return
   }
+  if (cmd === 'notifications') return router.push('/notifications')
   if (cmd === 'merchant') return router.push('/merchant/dashboard')
+  if (cmd === 'manager') return router.push('/manager/workorders')
   if (cmd === 'admin') return router.push('/admin/dashboard')
   router.push('/me')
 }
+
+watch(
+  () => route.fullPath,
+  () => {
+    if (user.isLogin) notice.load()
+  }
+)
 
 onMounted(() => {
   onScroll()
   window.addEventListener('scroll', onScroll, { passive: true })
   favorite.load()
+  if (user.isLogin) notice.load()
 })
 
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))

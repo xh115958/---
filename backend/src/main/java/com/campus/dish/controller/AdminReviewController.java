@@ -6,6 +6,7 @@ import com.campus.dish.dto.ReportHandleRequest;
 import com.campus.dish.dto.ReportVO;
 import com.campus.dish.dto.ReviewAuditRequest;
 import com.campus.dish.dto.ReviewVO;
+import com.campus.dish.security.RequirePermission;
 import com.campus.dish.security.RequireRole;
 import com.campus.dish.service.AdminService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "管理端 · 评价审核与举报")
 @RequireRole({"ADMIN"})
+@RequirePermission("review:audit")
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor

@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -46,12 +47,19 @@ public class StatsService {
     private final ReportMapper reportMapper;
     private final StallMapper stallMapper;
     private final CanteenMapper canteenMapper;
+    private final CacheService cacheService;
+
+    private static final String PUBLIC_STATS_KEY = "stats:public";
 
     /**
      * 公开平台概览（首页、登录页展示，无需登录）：
      * 食堂数、窗口数、在售菜品数、注册用户数、已通过评价数、综合平均分、好评率（综合分 ≥ 4）。
      */
     public PublicStatsVO publicStats() {
+        PublicStatsVO cached = cacheService.get(PUBLIC_STATS_KEY, PublicStatsVO.class);
+        if (cached != null) {
+            return cached;
+        }
         long canteenCount = count(canteenMapper.selectCount(Wrappers.<Canteen>lambdaQuery().eq(Canteen::getStatus, 1)));
         long stallCount = count(stallMapper.selectCount(Wrappers.<Stall>lambdaQuery().eq(Stall::getStatus, 1)));
         long dishCount = count(dishMapper.selectCount(Wrappers.<Dish>lambdaQuery().eq(Dish::getStatus, 1)));
@@ -77,7 +85,9 @@ public class StatsService {
             avgScore = sum.divide(BigDecimal.valueOf(reviewCount), 2, RoundingMode.HALF_UP);
             goodRate = Math.round(good * 1000.0 / reviewCount) / 10.0;
         }
-        return new PublicStatsVO(canteenCount, stallCount, dishCount, userCount, reviewCount, avgScore, goodRate);
+        PublicStatsVO vo = new PublicStatsVO(canteenCount, stallCount, dishCount, userCount, reviewCount, avgScore, goodRate);
+        cacheService.put(PUBLIC_STATS_KEY, vo, Duration.ofSeconds(60));
+        return vo;
     }
 
     /**
