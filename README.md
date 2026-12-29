@@ -117,6 +117,7 @@ pwsh -NoProfile -File D:\Projects\campus-dish\scripts\ci-local.ps1
 - [接口清单](docs/02-接口清单.md)
 - [后端骨架说明](docs/03-后端骨架说明.md)
 - [企业级能力与上线部署（v1.2）](docs/04-企业级能力与上线部署.md)
+- [项目交接说明](docs/05-项目交接说明.md)
 
 ## Git 仓库
 
