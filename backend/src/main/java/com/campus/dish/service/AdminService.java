@@ -50,6 +50,7 @@ public class AdminService {
     private final NotificationService notificationService;
     private final WorkOrderService workOrderService;
     private final CacheService cacheService;
+    private final PointsService pointsService;
     private final org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
     // ---------------------------- 用户 ----------------------------
@@ -222,6 +223,10 @@ public class AdminService {
             reviewService.hide(report.getTargetId(), remark);
         }
         boolean accepted = req.status() != null && req.status() == 1;
+        if (accepted) {
+            // 举报成立：给举报人发放积分奖励（同一举报幂等）
+            pointsService.onReportAccepted(report);
+        }
         String handleRemark = StringUtils.hasText(req.handleRemark()) ? "，处理说明：" + req.handleRemark() : "";
         notificationService.push(report.getUserId(), NotificationService.TYPE_REPORT,
                 accepted ? "你的举报已处理" : "你的举报已驳回",

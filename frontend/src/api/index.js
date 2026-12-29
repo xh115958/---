@@ -474,11 +474,12 @@ const real = {
   },
 
   async getPersona() {
-    const [taste, stats, minePage, favPage] = await Promise.all([
+    const [taste, stats, minePage, favPage, pointsSummary] = await Promise.all([
       API.get('/users/me/taste'),
       API.get('/users/me/stats'),
       API.get('/reviews/mine', { page: 1, size: 50 }),
-      API.get('/favorites', { page: 1, size: 50 })
+      API.get('/favorites', { page: 1, size: 50 }),
+      API.get('/points/summary', null, { silent: true }).catch(() => null)
     ])
     await ensureLookups()
     const myReviews = (minePage?.records || []).map(toReview)
@@ -539,7 +540,18 @@ const real = {
       reviews: reviewCount,
       favorites: favoriteCount,
       monthly,
-      points: reviewCount * 40 + likeReceived * 5,
+      points: toNum(pointsSummary?.balance),
+      pointsLevel: pointsSummary
+        ? {
+            level: toNum(pointsSummary.level, 1),
+            levelName: pointsSummary.levelName || '新手食客',
+            totalEarned: toNum(pointsSummary.totalEarned),
+            totalSpent: toNum(pointsSummary.totalSpent),
+            nextLevelName: pointsSummary.nextLevelName || null,
+            nextLevelAt: pointsSummary.nextLevelAt ?? null,
+            levelProgress: toNum(pointsSummary.levelProgress)
+          }
+        : null,
       likesReceived: likeReceived,
       avgScore: avgGiven > 0 ? avgGiven.toFixed(1) : '—',
       myReviews
@@ -923,6 +935,29 @@ const real = {
   },
   async getAiHistory(sessionId) {
     return API.get('/ai/history', sessionId ? { sessionId } : undefined)
+  },
+
+  /* --------------------------- 美食积分 --------------------------- */
+  async getPointsSummary() {
+    return API.get('/points/summary')
+  },
+  async getPointsLedger(params = {}) {
+    return API.get('/points/ledger', params)
+  },
+  async getPointsRules() {
+    return API.get('/points/rules', undefined, { silent: true })
+  },
+  async getPointsRewards() {
+    return API.get('/points/rewards', undefined, { silent: true })
+  },
+  async redeemPoints(rewardId) {
+    return API.post('/points/redeem', { rewardId })
+  },
+  async getPointsRedemptions(params = {}) {
+    return API.get('/points/redemptions', params)
+  },
+  async getPointsLeaderboard(limit = 10) {
+    return API.get('/points/leaderboard', { limit }, { silent: true })
   }
 }
 
@@ -1030,6 +1065,15 @@ export const getSystemStatus = pick('getSystemStatus')
 export const getAiStatus = pick('getAiStatus')
 export const aiChat = pick('aiChat')
 export const getAiHistory = pick('getAiHistory')
+
+/* 美食积分 */
+export const getPointsSummary = pick('getPointsSummary')
+export const getPointsLedger = pick('getPointsLedger')
+export const getPointsRules = pick('getPointsRules')
+export const getPointsRewards = pick('getPointsRewards')
+export const redeemPoints = pick('redeemPoints')
+export const getPointsRedemptions = pick('getPointsRedemptions')
+export const getPointsLeaderboard = pick('getPointsLeaderboard')
 
 /* 推荐点击埋点（失败静默，不阻塞页面跳转，仅登录用户调用） */
 export function trackRecommendClick(dishId, strategy) {

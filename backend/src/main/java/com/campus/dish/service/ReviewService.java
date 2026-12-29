@@ -55,6 +55,7 @@ public class ReviewService {
     private final StatsSyncService statsSyncService;
     private final NotificationService notificationService;
     private final CacheService cacheService;
+    private final PointsService pointsService;
 
     /** 评价状态：0 待审核 1 已通过 2 已拒绝 3 已隐藏 */
     public static final int STATUS_PENDING = 0;
@@ -153,6 +154,10 @@ public class ReviewService {
         if (!old.getUserId().equals(loginUser.id())) {
             throw BusinessException.forbidden("只能删除自己的评价");
         }
+        // 已通过审核的评价被删除：先扣回该评价的积分奖励（要在级联删除 review_like 之前）
+        if (old.getStatus() != null && old.getStatus() == STATUS_APPROVED) {
+            pointsService.onReviewRevoked(old.getUserId(), old.getId());
+        }
         reviewMapper.deleteById(id);
         statsSyncService.syncDishReviewStats(old.getDishId());
         statsSyncService.syncUserTaste(loginUser.id());
@@ -196,6 +201,8 @@ public class ReviewService {
         reviewLikeMapper.insert(like);
         reviewMapper.update(null, Wrappers.<Review>lambdaUpdate()
                 .eq(Review::getId, id).setSql("like_count = like_count + 1"));
+        // 给评价作者发放获赞积分（自赞不计分，每日上限由 PointsService 控制，幂等）
+        pointsService.onReviewLike(review, like);
         Review latest = reviewMapper.selectById(id);
         Map<String, Object> result = new java.util.LinkedHashMap<>();
         result.put("liked", true);
@@ -209,12 +216,18 @@ public class ReviewService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> unlike(Long id) {
         LoginUser loginUser = UserContext.require();
-        requireReview(id);
-        int rows = reviewLikeMapper.delete(Wrappers.<ReviewLike>lambdaQuery()
-                .eq(ReviewLike::getReviewId, id).eq(ReviewLike::getUserId, loginUser.id()));
-        if (rows > 0) {
-            reviewMapper.update(null, Wrappers.<Review>lambdaUpdate()
-                    .eq(Review::getId, id).setSql("like_count = IF(like_count > 0, like_count - 1, 0)"));
+        Review review = requireReview(id);
+        ReviewLike like = reviewLikeMapper.selectOne(Wrappers.<ReviewLike>lambdaQuery()
+                .eq(ReviewLike::getReviewId, id).eq(ReviewLike::getUserId, loginUser.id())
+                .last("LIMIT 1"));
+        if (like != null) {
+            int rows = reviewLikeMapper.deleteById(like.getId());
+            if (rows > 0) {
+                reviewMapper.update(null, Wrappers.<Review>lambdaUpdate()
+                        .eq(Review::getId, id).setSql("like_count = IF(like_count > 0, like_count - 1, 0)"));
+                // 取消点赞：扣回曾为该赞发放的获赞积分
+                pointsService.onReviewUnlike(review.getUserId(), like.getId());
+            }
         }
         Review latest = reviewMapper.selectById(id);
         Map<String, Object> result = new java.util.LinkedHashMap<>();
@@ -371,6 +384,14 @@ public class ReviewService {
                 .set(Review::getAuditRemark, req.auditRemark()));
         statsSyncService.syncDishReviewStats(old.getDishId());
         evictStatsCache();
+        // 积分联动：审核通过发放评价奖励（带图加分、同一评价幂等）；驳回/隐藏则扣回已发放的奖励
+        if (req.status() != null && req.status() == STATUS_APPROVED) {
+            boolean hasImages = reviewImageMapper.selectCount(Wrappers.<ReviewImage>lambdaQuery()
+                    .eq(ReviewImage::getReviewId, id)) > 0;
+            pointsService.onReviewApproved(old, hasImages);
+        } else {
+            pointsService.onReviewRevoked(old.getUserId(), id);
+        }
     }
 
     /**
@@ -403,6 +424,8 @@ public class ReviewService {
                 .set(Review::getAuditTime, LocalDateTime.now()));
         statsSyncService.syncDishReviewStats(review.getDishId());
         evictStatsCache();
+        // 评价被隐藏：扣回已发放的评价奖励与点赞奖励（幂等，未发放过则无操作）
+        pointsService.onReviewRevoked(review.getUserId(), review.getId());
     }
 
     private void evictStatsCache() {

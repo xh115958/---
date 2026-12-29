@@ -17,6 +17,10 @@ TRUNCATE TABLE `notification`;
 TRUNCATE TABLE `work_order_log`;
 TRUNCATE TABLE `work_order`;
 TRUNCATE TABLE `ai_chat_message`;
+TRUNCATE TABLE `point_redemption`;
+TRUNCATE TABLE `point_ledger`;
+TRUNCATE TABLE `point_reward`;
+TRUNCATE TABLE `user_points`;
 TRUNCATE TABLE `review_like`;
 TRUNCATE TABLE `review_image`;
 TRUNCATE TABLE `review`;
@@ -326,3 +330,39 @@ INSERT INTO `work_order_log` (`work_order_id`, `action`, `from_status`, `to_stat
 (3, 'CREATE',   NULL,          'PENDING',    1, '系统管理员',     '人工创建工单',             DATE_SUB(NOW(), INTERVAL 1 DAY)),
 (3, 'START',    'PENDING',     'PROCESSING', 1, '系统管理员',     '开始整改',                 DATE_SUB(NOW(), INTERVAL 20 HOUR)),
 (3, 'RECTIFY',  'PROCESSING',  'RECTIFIED',  1, '系统管理员',     '提交整改措施待验收',       DATE_SUB(NOW(), INTERVAL 18 HOUR));
+
+-- =============================================================
+-- 16. 美食积分演示数据
+-- 规则：评价通过审核 +10（带图 +5）；评价获赞 +2/个（每日上限 20，取消点赞扣回）；
+--       举报成立 +20；评价被删除/隐藏/驳回扣回对应奖励；积分可在积分商城兑换权益。
+-- 说明：流水 uk_user_biz(user_id, biz_type, biz_id) 与上面 review / review_like 的演示数据对应：
+--       review_like 自增 ID 依次为 1:(1,3) 2:(1,4) 3:(5,2) 4:(5,4) 5:(12,3) 6:(17,3) 7:(22,4)
+-- =============================================================
+INSERT INTO `point_reward` (`id`, `name`, `description`, `cost_points`, `reward_type`, `stock`, `status`, `sort`) VALUES
+(1, '2 元早餐券',     '食堂任意窗口通用，满 5 元可用，有效期 7 天',                  30,  'COUPON', -1, 1, 1),
+(2, '5 元加菜券',     '窗口单笔满 12 元加一份小菜或饮品，有效期 7 天',              80,  'GIFT',   50, 1, 2),
+(3, '10 元餐饮代金券', '指定食堂通用代金券，满 20 元可用，有效期 14 天',             150, 'COUPON', 20, 1, 3),
+(4, '校园美食家徽章', '永久点亮个人主页「校园美食家」徽章',                          300, 'BADGE',  -1, 1, 4);
+
+-- 账户：张三（user 2）累计获得 40、兑换消耗 30、余额 10；李四（user 3）累计 34、余额 34
+INSERT INTO `user_points` (`user_id`, `balance`, `total_earned`, `total_spent`) VALUES
+(1, 0, 0, 0), (2, 10, 40, 30), (3, 34, 34, 0), (4, 0, 0, 0), (5, 0, 0, 0), (6, 0, 0, 0);
+
+INSERT INTO `point_ledger` (`user_id`, `biz_type`, `biz_id`, `change_amount`, `balance_after`, `description`, `create_time`) VALUES
+(2, 'REVIEW_APPROVED', 1, 10,  10, '评价通过审核奖励', DATE_SUB(NOW(), INTERVAL 9 DAY)),
+(2, 'REVIEW_APPROVED', 4, 10,  20, '评价通过审核奖励', DATE_SUB(NOW(), INTERVAL 8 DAY)),
+(2, 'REVIEW_APPROVED', 9, 10,  30, '评价通过审核奖励', DATE_SUB(NOW(), INTERVAL 7 DAY)),
+(2, 'REVIEW_LIKE',     1, 2,   32, '评价获得点赞奖励', DATE_SUB(NOW(), INTERVAL 6 DAY)),
+(2, 'REVIEW_LIKE',     2, 2,   34, '评价获得点赞奖励', DATE_SUB(NOW(), INTERVAL 5 DAY)),
+(2, 'REVIEW_LIKE',     5, 2,   36, '评价获得点赞奖励', DATE_SUB(NOW(), INTERVAL 4 DAY)),
+(2, 'REVIEW_LIKE',     6, 2,   38, '评价获得点赞奖励', DATE_SUB(NOW(), INTERVAL 3 DAY)),
+(2, 'REVIEW_LIKE',     7, 2,   40, '评价获得点赞奖励', DATE_SUB(NOW(), INTERVAL 2 DAY)),
+(2, 'REDEEM',          1, -30, 10, '兑换「2 元早餐券」', DATE_SUB(NOW(), INTERVAL 1 DAY)),
+(3, 'REVIEW_APPROVED', 2, 10,  10, '评价通过审核奖励', DATE_SUB(NOW(), INTERVAL 9 DAY)),
+(3, 'REVIEW_APPROVED', 5, 10,  20, '评价通过审核奖励', DATE_SUB(NOW(), INTERVAL 8 DAY)),
+(3, 'REVIEW_APPROVED', 8, 10,  30, '评价通过审核奖励', DATE_SUB(NOW(), INTERVAL 7 DAY)),
+(3, 'REVIEW_LIKE',     3, 2,   32, '评价获得点赞奖励', DATE_SUB(NOW(), INTERVAL 6 DAY)),
+(3, 'REVIEW_LIKE',     4, 2,   34, '评价获得点赞奖励', DATE_SUB(NOW(), INTERVAL 5 DAY));
+
+INSERT INTO `point_redemption` (`id`, `user_id`, `reward_id`, `reward_name`, `cost_points`, `redeem_code`, `status`, `create_time`) VALUES
+(1, 2, 1, '2 元早餐券', 30, 'SG7K2M9QX4AB', 0, DATE_SUB(NOW(), INTERVAL 1 DAY));

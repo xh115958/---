@@ -470,6 +470,84 @@ CREATE TABLE `ai_chat_message` (
   KEY `idx_user_session_time` (`user_id`, `session_id`, `create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'AI 助手会话消息表';
 
+-- -------------------------------------------------------------
+-- 23. 美食积分账户表（一个用户一条记录，余额 + 累计获得/消耗）
+-- balance = 可用积分；total_earned 决定等级；total_spent 为累计兑换消耗
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `user_points`;
+CREATE TABLE `user_points` (
+  `user_id`      BIGINT UNSIGNED NOT NULL                COMMENT '用户ID',
+  `balance`      INT             NOT NULL DEFAULT 0      COMMENT '当前可用积分',
+  `total_earned` INT             NOT NULL DEFAULT 0      COMMENT '累计获得积分（决定等级，扣回时同步减少）',
+  `total_spent`  INT             NOT NULL DEFAULT 0      COMMENT '累计消耗积分',
+  `update_time`  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`user_id`),
+  KEY `idx_total_earned` (`total_earned`),
+  CONSTRAINT `fk_points_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '用户美食积分账户表';
+
+-- -------------------------------------------------------------
+-- 24. 美食积分流水表（只追加；uk_user_biz 保证同一业务事件只记一次，实现幂等）
+-- biz_type：REVIEW_APPROVED 评价通过审核 / REVIEW_LIKE 评价获赞 / REVIEW_LIKE_CANCEL 取消点赞扣回
+--           REVIEW_REVOKED 评价撤回扣回 / LIKE_REVOKED 撤销点赞奖励扣回
+--           REPORT_ACCEPTED 举报成立 / REDEEM 积分兑换
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `point_ledger`;
+CREATE TABLE `point_ledger` (
+  `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id`       BIGINT UNSIGNED NOT NULL                COMMENT '用户ID',
+  `biz_type`      VARCHAR(30)     NOT NULL                COMMENT '业务类型',
+  `biz_id`        BIGINT UNSIGNED NOT NULL                COMMENT '业务ID（与 biz_type 组成幂等键）',
+  `change_amount` INT             NOT NULL                COMMENT '积分变动：正为获得，负为扣减',
+  `balance_after` INT             NOT NULL                COMMENT '变动后余额',
+  `description`   VARCHAR(200)    DEFAULT NULL            COMMENT '流水说明',
+  `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_biz` (`user_id`, `biz_type`, `biz_id`),
+  KEY `idx_user_time` (`user_id`, `create_time`),
+  KEY `idx_biz` (`biz_type`, `biz_id`),
+  CONSTRAINT `fk_ledger_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '美食积分流水表';
+
+-- -------------------------------------------------------------
+-- 25. 积分兑换权益表（积分商城）
+-- reward_type：COUPON 代金券 / GIFT 加菜券 / BADGE 徽章；stock = -1 表示不限量
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `point_reward`;
+CREATE TABLE `point_reward` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name`        VARCHAR(60)     NOT NULL                COMMENT '权益名称',
+  `description` VARCHAR(200)    DEFAULT NULL            COMMENT '权益说明',
+  `cost_points` INT             NOT NULL                COMMENT '所需积分',
+  `reward_type` VARCHAR(20)     NOT NULL DEFAULT 'COUPON' COMMENT '类型：COUPON/GIFT/BADGE',
+  `stock`       INT             NOT NULL DEFAULT -1     COMMENT '库存：-1 不限量',
+  `status`      TINYINT         NOT NULL DEFAULT 1      COMMENT '状态：1上架 0下架',
+  `sort`        INT             NOT NULL DEFAULT 0      COMMENT '排序值',
+  `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '积分兑换权益表';
+
+-- -------------------------------------------------------------
+-- 26. 积分兑换记录表（兑换成功后生成兑换码，status：0待核销 1已核销）
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS `point_redemption`;
+CREATE TABLE `point_redemption` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id`     BIGINT UNSIGNED NOT NULL                COMMENT '兑换用户ID',
+  `reward_id`   BIGINT UNSIGNED NOT NULL                COMMENT '权益ID',
+  `reward_name` VARCHAR(60)     NOT NULL                COMMENT '兑换时的权益名称（快照）',
+  `cost_points` INT             NOT NULL                COMMENT '消耗积分',
+  `redeem_code` VARCHAR(32)     NOT NULL                COMMENT '兑换码',
+  `status`      TINYINT         NOT NULL DEFAULT 0      COMMENT '状态：0待核销 1已核销',
+  `create_time` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `used_time`   DATETIME        DEFAULT NULL            COMMENT '核销时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_redeem_code` (`redeem_code`),
+  KEY `idx_user_time` (`user_id`, `create_time`),
+  CONSTRAINT `fk_redemption_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '积分兑换记录表';
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- =============================================================
@@ -496,4 +574,8 @@ SET FOREIGN_KEY_CHECKS = 1;
 --  work_order          食安/整改工单
 --  work_order_log      工单流转日志
 --  ai_chat_message     AI 助手会话消息（预留）
+--  user_points         用户美食积分账户
+--  point_ledger        美食积分流水（幂等键 user_id + biz_type + biz_id）
+--  point_reward        积分兑换权益（积分商城）
+--  point_redemption    积分兑换记录
 -- =============================================================
